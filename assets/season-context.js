@@ -127,9 +127,14 @@
     if (additionsReady || additionsLoading) return;
     additionsLoading = true;
     try {
-      const version = document.documentElement.dataset.dataVersion || "1";
-      const response = await fetch(`assets/s4-additions.json?v=${encodeURIComponent(version)}`, { cache: "force-cache" });
-      if (response.ok) mergeS4Additions(await response.json());
+      const inline = document.querySelector("#s4-inline-data");
+      if (inline?.textContent?.trim()) {
+        mergeS4Additions(JSON.parse(inline.textContent));
+      } else {
+        const version = document.documentElement.dataset.dataVersion || "1";
+        const response = await fetch(`assets/s4-additions.json?v=${encodeURIComponent(version)}`, { cache: "force-cache" });
+        if (response.ok) mergeS4Additions(await response.json());
+      }
     } catch (error) {
       console.warn("S4 additions could not be loaded", error);
     } finally {
