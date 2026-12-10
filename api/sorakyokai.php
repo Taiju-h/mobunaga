@@ -8,7 +8,7 @@ function sora_text(mixed $v,int $max):string{if(!is_string($v))return '';$v=trim
 function sora_num(mixed $v,int $max):?int{if($v===null||$v==='')return null;$n=filter_var($v,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>$max]]);if($n===false)throw new InvalidArgumentException('数値が範囲外です');return (int)$n;}
 function sora_rarities():array{static $map=null;if($map!==null)return $map;$map=[];$raw=@file_get_contents(__DIR__.'/../assets/database.json');$db=$raw?json_decode($raw,true):[];foreach(($db['generals']??[]) as $g){if(isset($g['name'],$g['rarity']))$map[$g['name']]=(int)$g['rarity'];}foreach(['柳生宗厳','島津義久','龍造寺隆信','相良義陽','上泉信綱'] as $n)$map[$n]=5;return $map;}
 function sora_validate(array $d,bool $publishing=false):array{
- $kind=sora_text($d['kind']??'',20);if(!in_array($kind,['comment','add','edit','photo'],true))throw new InvalidArgumentException('投稿種別が不正です');
+ $kind=sora_text($d['kind']??'',20);if(!in_array($kind,['comment','add','edit','photo','battle'],true))throw new InvalidArgumentException('投稿種別が不正です');
  $player=sora_text($d['player']??'',80);$author=sora_text($d['author']??'',80)?:'匿名';$note=sora_text($d['note']??'',1500);$reading=sora_text($d['reading']??'',100);$troop=sora_text($d['troop']??'',20);
  if($troop!==''&&!in_array($troop,['騎馬','弓','鉄砲','槍','兵器'],true))throw new InvalidArgumentException('兵種が不正です');
  $units=[];foreach(($d['units']??[]) as $u){if(!is_array($u)||count($units)>=3)throw new InvalidArgumentException('武将情報が不正です');$name=sora_text($u['name']??'',60);$role=sora_text($u['role']??'',10);if(!in_array($role,['','大将','副将'],true))throw new InvalidArgumentException('役割が不正です');$tactics=[];foreach(($u['tactics']??[]) as $t){if(count($tactics)>=3)throw new InvalidArgumentException('戦法は3件までです');$tactics[]=sora_text($t,80);}$units[]=['name'=>$name,'role'=>$role,'level'=>sora_num($u['level']??null,99),'rank'=>sora_num($u['rank']??null,5),'tactics'=>$tactics];}
@@ -18,6 +18,20 @@ function sora_validate(array $d,bool $publishing=false):array{
  if($player==='いろは')throw new InvalidArgumentException('このプレイヤーは掲載対象外です');
  $known=sora_rarities();$low=true;foreach($units as $u){if(!isset($known[$u['name']])||$known[$u['name']]>4)$low=false;if(preg_match('/未確認|空き枠|未編成/u',$u['name']))throw new InvalidArgumentException('武将3名を確定してください');if($u['rank']!==null&&isset($known[$u['name']])&&$u['rank']>$known[$u['name']])throw new InvalidArgumentException('赤凸数が範囲外です');}if($low)throw new InvalidArgumentException('紫以下のみの編成は掲載対象外です');}
  if($publishing&&$kind==='photo')throw new InvalidArgumentException('写真を確認し、コメント・編成追加・編成追記のいずれかに変更してください');
+ if($kind==='battle'){
+  if(count($units)!==3||count(array_filter(array_column($units,'name')))!==3||count(array_unique(array_column($units,'name')))!==3)throw new InvalidArgumentException('対象の敵武将3名を指定してください');
+  if($player==='いろは')throw new InvalidArgumentException('このプレイヤーは掲載対象外です');
+  foreach($units as $u){if(preg_match('/未確認|空き枠|未編成/u',$u['name']))throw new InvalidArgumentException('敵武将を確定してください');}
+  $outcome=sora_text($d['outcome']??'',24);
+  if(!in_array($outcome,['win','damage','template_fail'],true))throw new InvalidArgumentException('戦闘結果を指定してください');
+  $own=sora_text($d['own']??'',400);if($own==='')throw new InvalidArgumentException('使用した自軍編成を入力してください');
+  $template=sora_text($d['template']??'',100);
+  if($outcome==='template_fail'&&$template==='')throw new InvalidArgumentException('削れなかった場合はテンプレ編成名を入力してください');
+  if($outcome!=='template_fail')$template='';
+  $damage=$outcome==='damage'?sora_num($d['damage']??null,100):null;
+  if($damage!==null&&($damage<1||$damage>=100))throw new InvalidArgumentException('削減率は1〜99%で入力してください');
+  return compact('kind','player','author','note','reading','troop','units','outcome','own','template','damage');
+ }
  return compact('kind','player','author','note','reading','troop','units');
 }
 function sora_origin():bool{$origin=(string)($_SERVER['HTTP_ORIGIN']??'');$host=strtolower((string)($_SERVER['HTTP_HOST']??''));$u=parse_url($origin);if(!is_array($u)||!isset($u['host'],$u['scheme']))return false;$port=isset($u['port'])?':'.$u['port']:'';return hash_equals($host,strtolower($u['host'].$port))&&in_array($u['scheme'],['https','http'],true);}

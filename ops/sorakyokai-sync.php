@@ -65,9 +65,10 @@ function import_results(PDO $pdo,ReportGit $git):int{
   $id=filter_var($item['id']??null,FILTER_VALIDATE_INT);$sha=(string)($item['sha256']??'');
   if(!$id||$id<1||isset($seen[$id])||!preg_match('/^[a-f0-9]{64}$/D',$sha))throw new RuntimeException('受付番号またはSHAが不正です');
   $seen[$id]=true;
-  $q=$pdo->prepare('SELECT status,SHA2(photo,256) AS sha256 FROM sora_submissions WHERE id=?');$q->execute([$id]);$r=$q->fetch();
+  $q=$pdo->prepare('SELECT status,payload,SHA2(photo,256) AS sha256 FROM sora_submissions WHERE id=?');$q->execute([$id]);$r=$q->fetch();
   if(!$r)throw new RuntimeException('受付番号が存在しません: '.$id);
   if($r['status']!=='pending')continue; // already applied or removed by administrator
+  if((sora_payload((string)$r['payload'])['kind']??'')==='battle')continue; // preserve battle report; manual approval
   if(!is_string($r['sha256'])||!hash_equals($r['sha256'],$sha))throw new RuntimeException('画像SHA不一致: '.$id);
   $decision=$item['decision']??'publish';
   if($decision==='skip'){
@@ -91,6 +92,7 @@ function export_queue(PDO $pdo,ReportGit $git):array{
  $q=$pdo->prepare("SELECT photo FROM sora_submissions WHERE id=? AND status='pending' AND SHA2(photo,256)=?");
  $items=[];$uploaded=0;$failed=0;
  foreach($rows as $r){try{
+  if((sora_payload((string)$r['payload'])['kind']??'')==='battle')continue; // administrator reviews battle evidence directly
   $id=(int)$r['id'];$sha=(string)$r['sha256'];$mime=(string)$r['photo_mime'];$ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$mime]??null;
   if(!$ext||!preg_match('/^[a-f0-9]{64}$/D',$sha))throw new RuntimeException('画像形式が不正です: '.$id);
   $old=$cached[$id]??null;$parts=[];$encoding='binary';

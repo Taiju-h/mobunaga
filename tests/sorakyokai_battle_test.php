@@ -1,0 +1,18 @@
+<?php
+declare(strict_types=1);
+define('SORA_ADMIN',true);
+require __DIR__.'/../api/sorakyokai.php';
+$base=['kind'=>'battle','player'=>'試験','units'=>[['name'=>'甲','level'=>50],['name'=>'乙','level'=>50],['name'=>'丙','level'=>50]],'own'=>'自軍3名','outcome'=>'win'];
+function check(bool $ok):void{if(!$ok)throw new RuntimeException('test failed');}
+function reject(array $d):void{try{sora_validate($d); }catch(InvalidArgumentException $e){return;}throw new RuntimeException('expected rejection');}
+check(sora_validate($base)['outcome']==='win');
+check(sora_validate(array_replace($base,['outcome'=>'damage','damage'=>70]))['damage']===70);
+check(sora_validate(array_replace($base,['outcome'=>'damage']))['damage']===null);
+reject(array_replace($base,['outcome'=>'damage','damage'=>100]));
+reject(array_replace($base,['outcome'=>'lose']));
+reject(array_replace($base,['outcome'=>'template_fail']));
+check(sora_validate(array_replace($base,['outcome'=>'template_fail','template'=>'定番A']))['template']==='定番A');
+reject(array_replace($base,['own'=>'']));
+reject(array_replace($base,['units'=>[]]));
+check(sora_validate(['kind'=>'comment','player'=>'試験','note'=>'コメント'])['kind']==='comment');
+echo "battle validation OK\n";
