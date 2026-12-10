@@ -36,6 +36,7 @@ function sora_validate(array $d,bool $publishing=false):array{
 }
 function sora_origin():bool{$origin=(string)($_SERVER['HTTP_ORIGIN']??'');$host=strtolower((string)($_SERVER['HTTP_HOST']??''));$u=parse_url($origin);if(!is_array($u)||!isset($u['host'],$u['scheme']))return false;$port=isset($u['port'])?':'.$u['port']:'';return hash_equals($host,strtolower($u['host'].$port))&&in_array($u['scheme'],['https','http'],true);}
 function sora_payload(string $s):array{$d=json_decode($s,true,32,JSON_THROW_ON_ERROR);if(!is_array($d))throw new InvalidArgumentException('投稿データが不正です');return $d;}
+function sora_submission_status(array $data,bool $hasPhoto):string{return $data['kind']==='battle'||(!$hasPhoto&&$data['kind']!=='photo')?'approved':'pending';}
 if(defined('SORA_ADMIN'))return;
 try{
  $pdo=sora_db();$method=$_SERVER['REQUEST_METHOD']??'GET';
@@ -49,6 +50,6 @@ try{
  if($data['kind']==='photo'&&$photo===null)throw new InvalidArgumentException('写真を選択してください');
  $c=sora_config();$salt=(string)($c['ip_salt']??'');if(strlen($salt)<32)throw new RuntimeException('投稿制限の設定が必要です');
  $hash=hash('sha256',$salt.'|'.($_SERVER['REMOTE_ADDR']??''));$q=$pdo->prepare('SELECT COUNT(*) FROM sora_submissions WHERE ip_hash=? AND created_at>=NOW()-INTERVAL 10 MINUTE');$q->execute([$hash]);if((int)$q->fetchColumn()>=120){header('Retry-After: 600');sora_out(429,['ok'=>false,'error'=>'10分間に120件の投稿上限に達しました。少し時間をおいて再投稿してください。']);}
- $status=$photo===null&&$data['kind']!=='photo'?'approved':'pending';
- $q=$pdo->prepare("INSERT INTO sora_submissions(payload,photo,photo_mime,ip_hash,status) VALUES(?,?,?,?,?)");$q->bindValue(1,json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));$q->bindValue(2,$photo,$photo===null?PDO::PARAM_NULL:PDO::PARAM_LOB);$q->bindValue(3,$mime);$q->bindValue(4,$hash);$q->bindValue(5,$status);$q->execute();$id=(int)$pdo->lastInsertId();if($photo!==null&&is_file('/run/sorakyokai-sync/trigger')){@file_put_contents('/run/sorakyokai-sync/trigger','photo '.$id."\n",LOCK_EX);}sora_out(201,['ok'=>true,'id'=>$id,'status'=>$status,'message'=>$status==='approved'?'投稿を公開しました。':'スクショを保管しました。管理者の確認後に反映します。']);
+ $status=sora_submission_status($data,$photo!==null);
+ $q=$pdo->prepare("INSERT INTO sora_submissions(payload,photo,photo_mime,ip_hash,status) VALUES(?,?,?,?,?)");$q->bindValue(1,json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));$q->bindValue(2,$photo,$photo===null?PDO::PARAM_NULL:PDO::PARAM_LOB);$q->bindValue(3,$mime);$q->bindValue(4,$hash);$q->bindValue(5,$status);$q->execute();$id=(int)$pdo->lastInsertId();if($status==='pending'&&$photo!==null&&is_file('/run/sorakyokai-sync/trigger')){@file_put_contents('/run/sorakyokai-sync/trigger','photo '.$id."\n",LOCK_EX);}sora_out(201,['ok'=>true,'id'=>$id,'status'=>$status,'message'=>$status==='approved'?'投稿を公開しました。':'スクショを保管しました。管理者の確認後に反映します。']);
 }catch(InvalidArgumentException|JsonException $e){sora_out(400,['ok'=>false,'error'=>$e->getMessage()]);}catch(Throwable $e){error_log('sorakyokai: '.$e->getMessage());sora_out(503,['ok'=>false,'error'=>'投稿データベースを利用できません。管理者にお問い合わせください。']);}

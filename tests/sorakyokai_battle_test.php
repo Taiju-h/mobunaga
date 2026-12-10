@@ -15,4 +15,8 @@ check(sora_validate(array_replace($base,['outcome'=>'template_fail','template'=>
 reject(array_replace($base,['own'=>'']));
 reject(array_replace($base,['units'=>[]]));
 check(sora_validate(['kind'=>'comment','player'=>'試験','note'=>'コメント'])['kind']==='comment');
+check(sora_submission_status($base,true)==='approved');
+check(sora_submission_status($base,false)==='approved');
+check(sora_submission_status(['kind'=>'photo'],true)==='pending');
+check(sora_submission_status(['kind'=>'comment'],false)==='approved');
 echo "battle validation OK\n";
