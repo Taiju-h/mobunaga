@@ -37,10 +37,18 @@ function sora_validate(array $d,bool $publishing=false):array{
 function sora_origin():bool{$origin=(string)($_SERVER['HTTP_ORIGIN']??'');$host=strtolower((string)($_SERVER['HTTP_HOST']??''));$u=parse_url($origin);if(!is_array($u)||!isset($u['host'],$u['scheme']))return false;$port=isset($u['port'])?':'.$u['port']:'';return hash_equals($host,strtolower($u['host'].$port))&&in_array($u['scheme'],['https','http'],true);}
 function sora_payload(string $s):array{$d=json_decode($s,true,32,JSON_THROW_ON_ERROR);if(!is_array($d))throw new InvalidArgumentException('投稿データが不正です');return $d;}
 function sora_submission_status(array $data,bool $hasPhoto):string{return $data['kind']==='battle'||(!$hasPhoto&&$data['kind']!=='photo')?'approved':'pending';}
+function sora_public_battle_photo(array $data,string $status,?string $mime):bool{return $status==='approved'&&($data['kind']??'')==='battle'&&in_array($mime,['image/jpeg','image/png','image/webp'],true);}
 if(defined('SORA_ADMIN'))return;
 try{
  $pdo=sora_db();$method=$_SERVER['REQUEST_METHOD']??'GET';
- if($method==='GET'){$s=$pdo->query("SELECT id,payload,created_at,COALESCE(reviewed_at,created_at) AS updated_at FROM sora_submissions WHERE status='approved' ORDER BY COALESCE(reviewed_at,created_at) ASC,id ASC");$items=[];foreach($s as $r){$d=sora_payload($r['payload']);$items[]=['id'=>(int)$r['id'],'created_at'=>$r['created_at'],'updated_at'=>$r['updated_at'],'data'=>$d];}sora_out(200,['ok'=>true,'items'=>$items]);}
+ if($method==='GET'&&isset($_GET['battle_photo'])){
+  $id=filter_var($_GET['battle_photo'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+  if($id===false)sora_out(404,['ok'=>false,'error'=>'画像がありません']);
+  $q=$pdo->prepare("SELECT payload,status,photo_mime,photo FROM sora_submissions WHERE id=? AND status='approved' AND photo IS NOT NULL");$q->execute([$id]);$r=$q->fetch();
+  if(!$r||!sora_public_battle_photo(sora_payload($r['payload']),$r['status'],$r['photo_mime'])||!is_string($r['photo']))sora_out(404,['ok'=>false,'error'=>'画像がありません']);
+  header('Content-Type: '.$r['photo_mime']);header('Cache-Control: no-store');header('X-Content-Type-Options: nosniff');header("Content-Security-Policy: default-src 'none'; sandbox");header('Cross-Origin-Resource-Policy: same-origin');header('Content-Length: '.strlen($r['photo']));echo $r['photo'];exit;
+ }
+ if($method==='GET'){$s=$pdo->query("SELECT id,payload,created_at,COALESCE(reviewed_at,created_at) AS updated_at,photo_mime,photo IS NOT NULL AS has_photo FROM sora_submissions WHERE status='approved' ORDER BY COALESCE(reviewed_at,created_at) ASC,id ASC");$items=[];foreach($s as $r){$d=sora_payload($r['payload']);$items[]=['id'=>(int)$r['id'],'created_at'=>$r['created_at'],'updated_at'=>$r['updated_at'],'data'=>$d,'has_battle_photo'=>(bool)$r['has_photo']&&sora_public_battle_photo($d,'approved',$r['photo_mime'])];}sora_out(200,['ok'=>true,'items'=>$items]);}
  if($method!=='POST')sora_out(405,['ok'=>false,'error'=>'Method Not Allowed']);
  if(!sora_origin())sora_out(403,['ok'=>false,'error'=>'送信元を確認できません']);
  if(!empty($_POST['website']))sora_out(400,['ok'=>false,'error'=>'送信できません']);
