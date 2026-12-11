@@ -99,6 +99,13 @@ function runTrial(config) {
 const form = document.getElementById('conditions');
 const output = document.getElementById('results');
 const summary = document.getElementById('summary');
+const enemyFormation = document.getElementById('enemy-formation');
+const enemyGeneral = document.getElementById('enemy-general');
+const supportGeneral = document.getElementById('support-general');
+const rivalGeneral = document.getElementById('rival-general');
+const matchupStatus = document.getElementById('matchup-status');
+const useStats = document.getElementById('use-stats');
+const run = document.getElementById('run');
 const integer = new Intl.NumberFormat('ja-JP', {maximumFractionDigits:0});
 
 function percent(count, total) {
@@ -110,6 +117,12 @@ function average(sum, total) {
 }
 
 function render(config) {
+  const enemyName=enemyGeneral.selectedOptions[0].text;
+  const teamName=enemyFormation.selectedOptions[0].text;
+  const supportName=supportGeneral.selectedOptions[0].text;
+  const rivalName=rivalGeneral.selectedOptions[0].text;
+  document.getElementById('matchup-result').textContent='馬場信春・'+supportName+'・可児才蔵／'+rivalName+' vs '+teamName+'（攻撃対象 '+enemyName+'）';
+  document.getElementById('rival-heading').textContent=rivalName;
   const totals = runTrial(config);
   const rows = [
     ['初戦勝率', row => percent(row.firstWins, SAMPLE_SIZE)],
@@ -137,7 +150,7 @@ function render(config) {
     return tr;
   }));
   summary.textContent = '試算完了。可児の2連勝率は ' + percent(totals[0].secondWins, SAMPLE_SIZE)
-    + '、即時戦法は ' + percent(totals[1].secondWins, SAMPLE_SIZE) + ' です。';
+    + '、'+rivalName+'は ' + percent(totals[1].secondWins, SAMPLE_SIZE) + ' です。';
 }
 
 function calculate() {
@@ -152,4 +165,66 @@ form.addEventListener('submit', event => {
   event.preventDefault();
   calculate();
 });
-calculate();
+
+async function loadMatchups() {
+  const [database, formations] = await Promise.all(
+    ['database.json','formations.json'].map(async file => {
+      const response = await fetch('../../assets/'+file);
+      if (!response.ok) throw new Error('武将データを取得できません');
+      return response.json();
+    })
+  );
+  const generals = new Map(database.generals.map(general => [general.id,general]));
+  const teams = new Map(formations.formations.filter(team => team.members?.length).map(team => [team.id,team]));
+  const sortedGenerals = [...generals.values()].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
+  for(const select of [supportGeneral,rivalGeneral]){
+    select.append(...sortedGenerals.filter(g=>!['可児才蔵','馬場信春'].includes(g.name)).map(general=>new Option(general.name,general.id)));
+  }
+  const teamOptions=[...teams.values()].sort((a,b)=>b.season-a.season).map(team=>
+    new Option('S'+team.season+' '+team.members.map(member=>member.general_name).join('・'),team.id));
+  enemyFormation.append(...teamOptions);
+
+  const stat=(general,attribute)=>general?.stats?.find(row=>row.attribute===attribute)?.level50;
+  function updateControls(){
+    const ready=[enemyFormation,enemyGeneral,supportGeneral,rivalGeneral].every(select=>select.value);
+    run.disabled=!ready;
+    useStats.disabled=!ready;
+    matchupStatus.textContent=ready?'能力から概算を入れるか、戦報の実測ダメージを入力してください。':'対戦相手と味方を選択してください。';
+  }
+  enemyFormation.addEventListener('change',()=>{
+    const team=teams.get(enemyFormation.value);
+    enemyGeneral.replaceChildren(new Option('武将を選択',''));
+    if(team){
+      enemyGeneral.append(...team.members.filter(member=>generals.has(member.general_id))
+        .map(member=>new Option(member.general_name,member.general_id)));
+      if(enemyGeneral.options.length>1)enemyGeneral.selectedIndex=1;
+    }
+    updateControls();
+  });
+  for(const select of [enemyGeneral,supportGeneral,rivalGeneral])select.addEventListener('change',updateControls);
+  useStats.addEventListener('click',()=>{
+    const target=generals.get(enemyGeneral.value);
+    const kani=sortedGenerals.find(general=>general.name==='可児才蔵');
+    const rival=generals.get(rivalGeneral.value);
+    const support=generals.get(supportGeneral.value);
+    const targetDefense=stat(target,'統率');
+    const inputs=form.elements;
+    const setDamage=(field,attacker,defense,troops)=>{
+      const valor=stat(attacker,'武勇');
+      if(Number.isFinite(valor)&&Number.isFinite(defense)&&Number.isFinite(troops)){
+        inputs[field].value=Math.max(0,Math.round(DamageMath.base(valor,defense,troops)));
+      }
+    };
+    for(const [field,attacker] of [['kaniBase',kani],['rivalBase',rival],['support',support]]){
+      setDamage(field,attacker,targetDefense,inputs.allies.valueAsNumber);
+    }
+    setDamage('incoming',target,stat(kani,'統率'),inputs.enemy.valueAsNumber);
+    for(const [field,attacker] of [['kaniOrder',kani],['rivalOrder',rival]]){
+      const speed=stat(attacker,'速度'), opponentSpeed=stat(target,'速度');
+      if(Number.isFinite(speed)&&Number.isFinite(opponentSpeed))inputs[field].value=speed>opponentSpeed?'before':'after';
+    }
+    matchupStatus.textContent='Lv50の武勇・統率から概算を入力しました。発動率、回復量、行動順は戦報に合わせて修正できます。';
+  });
+  updateControls();
+}
+loadMatchups().catch(()=>{matchupStatus.textContent='武将・編成データを読み込めませんでした。ページを再読み込みしてください。'});

@@ -17,6 +17,7 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
 .actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{border:1px solid var(--line);background:#1a2937;color:var(--ink);padding:7px 9px;border-radius:7px;cursor:pointer}
 .hint{color:var(--muted);font-size:12px}.danger{color:#ff8f8f}.presenter{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:9px;background:#111b26}.presenter strong{color:var(--gold)}.presenter button{border:1px solid var(--line);background:#1a2937;color:var(--ink);padding:7px 9px;border-radius:7px;cursor:pointer}.presenter button.live{background:#5d2a2a;border-color:#a75050}.presenter button.follow{background:#173c2b;border-color:#347052}
 @media(max-width:900px){.layout{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--line)}}
+.board{touch-action:none}
 </style>
 </head>
 <body>
@@ -25,14 +26,15 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
   <div class="toolbar">
     <a href="index.html">敵軍DB</a>
     <label>マップ読込<input id="mapFile" type="file" accept="image/*" hidden></label>
-    <button data-tool="arrow" class="active">矢印</button>
-    <button data-tool="pen">ペン</button>
-    <button data-tool="note">メモ</button>
+    <button data-tool="arrow" class="active" aria-pressed="true">矢印モード</button>
+    <button data-tool="pen" aria-pressed="false">手書きモード</button>
+    <button data-tool="note" aria-pressed="false">メモ</button>
     <button id="overviewBtn">小地図</button>
     <button id="detailBtn">大地図</button>
     <button id="undoBtn">1つ戻す</button>
-    <button id="clearBtn">全消去</button>
-    <button id="shareBtn">共有リンク</button>
+    <button id="clearBtn">書き込みを一括消去</button>
+    <button id="roomBtn">発表ルームの招待リンク</button>
+    <button id="shareBtn">作戦の共有リンク</button>
     <button id="exportBtn">JSON保存</button>
     <label>JSON読込<input id="importFile" type="file" accept=".json,application/json" hidden></label>
   </div>
@@ -45,18 +47,18 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
       <div id="notes" class="layer"></div>
     </div>
     <p id="mapStatus" class="hint" role="status" hidden></p>
-    <p class="hint">矢印: 始点→終点をドラッグ。メモ: 置きたい場所をクリック。背景画像はこの端末内で表示します。</p>
+    <p class="hint">矢印と手書きはドラッグ、メモはタップで追加します。</p>
   </main>
   <aside class="side">
     <section id="iwaoRoutes">
       <h2>岩尾城へのルート</h2>
-      <div class="actions"><button id="iwaoOverviewBtn" type="button">岩尾城周辺図</button><button id="iwaoDetailBtn" type="button">岩尾城詳細図</button><button id="iwaoInnerBtn" type="button">岩尾城砦</button></div>
-      <p class="hint">台湾先行版の参考図です。実際の行軍経路と通行可否はゲーム内で確認してください。</p>
+      <div class="actions"><button id="iwaoOverviewBtn" type="button">岩尾城周辺図</button><button id="iwaoDetailBtn" type="button">岩尾城詳細図</button><button id="iwaoInnerBtn" type="button">岩尾城の前哨地</button></div>
+      <p class="hint">ルート候補は先行版の資料を参照。通行可否はゲーム内で確認してください。</p>
       <div id="iwaoRouteList"></div>
-      <p class="hint">合志・西原・豊野・椎葉の4関所が外部からの入口です。入佐本陣に東前哨地、早川城本陣に西前哨地が対応します。中央の岩尾城砦と、通潤口関所・岩尾城東西本陣の位置は詳細図で確認できます。</p>
-      <p class="hint"><a href="https://forum.gamer.com.tw/C.php?bsn=82869&amp;snA=1470" target="_blank" rel="noopener noreferrer">地図・ルートの出典（巴哈姆特）</a></p>
+      <p class="hint">合志・西原・豊野・椎葉の4関所が外部からの入口です。入佐本陣に東前哨地、早川城本陣に西前哨地が対応します。岩尾要害と、通潤口関所・岩尾城東西本陣の位置は詳細図で確認できます。</p>
+      <p class="hint"><a href="https://forum.gamer.com.tw/C.php?bsn=82869&amp;snA=1470" target="_blank" rel="noopener noreferrer">ルート候補の参照資料（巴哈姆特）</a></p>
     </section>
-    <h2>地図ライブラリ</h2><p class="hint">小地図で全体を俯瞰し、大地図で詳細作戦。参加者は同じ地図上にペン・矢印・メモを追加できます。</p><h2>発表者モード</h2><p class="hint">発表者が地図をスクロール・拡大すると、追従ONの参加者は同じ場所を見ます。現在は同一ブラウザ内のタブ間同期まで対応しています。</p><h2>作戦ルート</h2>
+    <h2>地図ライブラリ</h2><p class="hint">小地図は九州全体、大地図は岩尾城の詳細です。各参加者は自分のボードに書き込めます。</p><h2>発表者モード</h2><p class="hint">招待リンクを開いた参加者は、発表者の地図と書き込みを見られます。発表が交代すると、新しい発表者のボードに切り替わります。</p><h2>作戦ルート</h2>
     <div class="field"><label>作戦開始</label><input id="startAt" type="datetime-local"></div>
     <div class="field"><label>ルート名</label><input id="routeName" placeholder="例: 北門→関所"></div>
     <div class="field"><label>所要時間（時間）</label><input id="routeHours" type="number" min="0" step="0.5" value="12"></div>
@@ -64,45 +66,57 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
     <div class="actions"><button id="addRouteBtn">ルート追加</button></div>
     <div id="routeList"></div>
     <h2>共有について</h2>
-    <p class="hint">この初版は同じ作戦状態をリンクで共有できます。リアルタイム同時編集は次段で同期サーバーを追加します。</p>
+    <p class="hint">作戦の共有リンクは今のボードのコピーです。発表を見るには発表ルームの招待リンクを使います。</p>
   </aside>
 </div>
 <script>
 const board=document.getElementById('board'),svg=document.getElementById('svg'),notesEl=document.getElementById('notes'),mapImg=document.getElementById('mapImg'),viewport=document.getElementById('viewport');
-const iwaoImageBase='https://truth.bahamut.com.tw/s01/202609/forum/82869/';
+const mapDirectory="maps/";
 const iwaoApproaches=[
-  {id:'otomo', faction:'大友家', start:'大野関所', gate:'西原関所', image:'73770d6a87438bff11827c12b856d3fc'},
-  {id:'ryuzoji', faction:'龍造寺家', start:'筑後川西関所', gate:'合志関所', image:'9f914839afef0fd98f80cecfa80dcc75'},
-  {id:'shimazu-west', faction:'島津家（西側）', start:'芦北関所', gate:'豊野関所', image:'3598dbd298bede372f8e4b08f72faa83'},
-  {id:'shimazu-east-kuzura', faction:'島津家（東側）', start:'久津良関所', gate:'椎葉関所', image:'afb1ec6a0cce4f8348855d46f39bc6fd'},
-  {id:'shimazu-east-shonai', faction:'島津家（東側）', start:'庄内関所', gate:'椎葉関所', image:'47543c063089e7c74cb5fa8d90cecc73'}
+  {id:'otomo', faction:'大友家', start:'大野関所', gate:'西原関所'},
+  {id:'ryuzoji', faction:'龍造寺家', start:'筑後川西関所', gate:'合志関所'},
+  {id:'shimazu-west', faction:'島津家（西側）', start:'芦北関所', gate:'豊野関所'},
+  {id:'shimazu-east-kuzura', faction:'島津家（東側）', start:'久津良関所', gate:'椎葉関所'},
+  {id:'shimazu-east-shonai', faction:'島津家（東側）', start:'庄内関所', gate:'椎葉関所'}
 ];
 const builtInMaps=[
-  {id:'kyushu',name:'九州全体',src:''},
+  {id:'kyushu',name:'九州全体',src:mapDirectory+'kyushu.webp'},
+  {id:'hitoyoshi-takajo',name:'人吉城・高城方面',src:mapDirectory+'hitoyoshi-takajo.webp'},
   {id:'saga-kurume',name:'佐嘉城・久留米城',src:'https://assets.st-note.com/img/1766241191-N4ElV5Sk7Q2pt0M8LTvIbfm6.png'},
   {id:'tachibana-iwaya',name:'立花山城・岩屋城',src:'https://truth.bahamut.com.tw/s01/202603/forum/82869/509a7c87fe7dacdab6bd69c315ef7a97.JPG'},
-  {id:'iwao-overview',name:'岩尾城周辺・4関所',src:iwaoImageBase+'8602c60ab4e0d933ac5784cdc19d0b3e.JPG'},
-  {id:'iwao-detail',name:'岩尾城詳細・本陣と前哨地',src:iwaoImageBase+'b07d0a64099e34de5f1b38e17cbb61b7.JPG'},
-  {id:'iwao-inner',name:'岩尾城詳細・岩尾城砦',src:iwaoImageBase+'c269c590472ff12c261f59a5007a9709.JPG'},
-  ...iwaoApproaches.map(({id,start,gate,image})=>({id:'iwao-'+id,name:start+' → '+gate,src:iwaoImageBase+image+'.JPG'}))
+  {id:'iwao-overview',name:'岩尾城周辺',src:mapDirectory+'iwao-area.webp'},
+  {id:'iwao-detail',name:'岩尾城詳細・本陣と要害',src:mapDirectory+'iwao-battlefield.webp'},
+  {id:'iwao-inner',name:'岩尾城・東西前哨地',src:mapDirectory+'iwao-outposts.webp'},
+
 ];
 let tool='arrow',state={arrows:[],strokes:[],notes:[],routes:[],startAt:'',maps:[],activeMapId:'kyushu'};
-let drag=null,zoom=1,isPresenter=false,followPresenter=true;
-const sync=('BroadcastChannel' in window)?new BroadcastChannel('shinsen-strategy-room'):null;
+let drag=null,zoom=1,isPresenter=false,followPresenter=true,remoteBoard=null;
+const room=new URL(location.href).searchParams.get('room');
+const roomId=/^[a-f0-9]{32}$/.test(room||'') ? room : null;
+const tabId=crypto.randomUUID();
+const sync=('BroadcastChannel' in window)?new BroadcastChannel('shinsen-strategy-room:'+ (roomId || 'local')):null;
+const drawingKeys=['arrows','strokes','notes'];
+const replacedMaps=new Set(['kyushu','iwao-overview','iwao-detail','iwao-inner']);
+let revision=0, presenterId=null, remotePending=false, publishQueue=Promise.resolve();
+function displayedBoard(){return !isPresenter && followPresenter ? remoteBoard : null}
+function displayedMapId(){return displayedBoard()?.mapId || state.activeMapId}
+
 const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 function uid(){return Math.random().toString(36).slice(2,9)}
-function save(){localStorage.setItem('shinsen-strategy-v1',JSON.stringify(state))}
-function restore(){try{const s=JSON.parse(localStorage.getItem('shinsen-strategy-v1'));if(s)state=s}catch{}}
-function getPoint(e){const r=board.getBoundingClientRect();return {x:(e.clientX-r.left+board.scrollLeft)/board.clientWidth*1200,y:(e.clientY-r.top+board.scrollTop)/board.clientHeight*800}}
+function save(){sessionStorage.setItem('shinsen-strategy-board',JSON.stringify(state))}
+function restore(){try{const s=JSON.parse(sessionStorage.getItem('shinsen-strategy-board') || localStorage.getItem('shinsen-strategy-v1'));if(s)state=s}catch{}}
+function getPoint(e){const r=board.getBoundingClientRect();return {x:Math.max(0,Math.min(1200,(e.clientX-r.left)/r.width*1200)),y:Math.max(0,Math.min(800,(e.clientY-r.top)/r.height*800))}}
 function render(){
-  svg.innerHTML='<defs><marker id="ah" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#ef6461"/></marker></defs>'+state.arrows.filter(onActiveMap).map(a=>'<line x1="'+Number(a.x1)+'" y1="'+Number(a.y1)+'" x2="'+Number(a.x2)+'" y2="'+Number(a.y2)+'" stroke="#ef6461" stroke-width="5" marker-end="url(#ah)" stroke-linecap="round"/>').join('')+state.strokes.filter(onActiveMap).map(s=>'<polyline points="'+s.points.map(p=>Number(p.x)+','+p.y).join(' ')+'" fill="none" stroke="#5ba7ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>').join('');
-  notesEl.innerHTML=state.notes.filter(onActiveMap).map(n=>'<div class="note" data-id="'+esc(n.id)+'" style="left:'+(n.x/1200*100)+'%;top:'+(n.y/800*100)+'%"><textarea>'+esc(n.text)+'</textarea></div>').join('');
+  const shown=displayedBoard()||state;
+  svg.innerHTML='<defs><marker id="ah" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#ef6461"/></marker></defs>'+shown.arrows.filter(onActiveMap).map(a=>'<line x1="'+Number(a.x1)+'" y1="'+Number(a.y1)+'" x2="'+Number(a.x2)+'" y2="'+Number(a.y2)+'" stroke="#ef6461" stroke-width="5" marker-end="url(#ah)" stroke-linecap="round"/>').join('')+shown.strokes.filter(onActiveMap).map(s=>'<polyline points="'+s.points.map(p=>Number(p.x)+','+Number(p.y)).join(' ')+'" fill="none" stroke="#5ba7ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>').join('');
+  notesEl.innerHTML=shown.notes.filter(onActiveMap).map(n=>'<div class="note" data-id="'+esc(n.id)+'" style="left:'+(n.x/1200*100)+'%;top:'+(n.y/800*100)+'%"><textarea>'+esc(n.text)+'</textarea></div>').join('');
   notesEl.querySelectorAll('.note').forEach(el=>{
     const id=el.dataset.id,ta=el.querySelector('textarea');
-    ta.addEventListener('input',()=>{state.notes.find(n=>n.id===id).text=ta.value;save()});
+    if(displayedBoard()){ta.readOnly=true;return}
+    ta.addEventListener('input',()=>{state.notes.find(n=>n.id===id).text=ta.value;save();syncState()});
     el.addEventListener('pointerdown',e=>{if(e.target===ta)return;el.setPointerCapture(e.pointerId);drag={type:'note',id,startX:e.clientX,startY:e.clientY,orig:{...state.notes.find(n=>n.id===id)}}});
     el.addEventListener('pointermove',e=>{if(!drag||drag.type!=='note'||drag.id!==id)return;const r=board.getBoundingClientRect(),n=state.notes.find(n=>n.id===id);n.x=Math.max(0,Math.min(1200,drag.orig.x+(e.clientX-drag.startX)/r.width*1200));n.y=Math.max(0,Math.min(800,drag.orig.y+(e.clientY-drag.startY)/r.height*800));el.style.left=(n.x/12)+'%';el.style.top=(n.y/8)+'%'});
-    el.addEventListener('pointerup',()=>{drag=null;save()});
+    el.addEventListener('pointerup',()=>{drag=null;save();syncState()});
   });
   renderRoutes();
 }
@@ -118,23 +132,118 @@ function renderRoutes(){
 }
 
 function applyZoom(v){zoom=Math.max(.5,Math.min(2,Number(v)||1));board.style.zoom=zoom;$('#zoomRange').value=Math.round(zoom*100)}
-function broadcastView(){if(!isPresenter||!sync)return;sync.postMessage({type:'view',scrollLeft:viewport.scrollLeft,scrollTop:viewport.scrollTop,zoom,mapId:state.activeMapId})}function syncState(){if(sync)sync.postMessage({type:'state',state})}
-function setPresenter(on){isPresenter=on;$('#raiseBtn').classList.toggle('live',on);$('#raiseBtn').textContent=on?'✋ 発表を終了':'✋ 挙手して発表';$('#presenterStatus').textContent=on?'あなたが発表中':'発表者なし';if(sync)sync.postMessage({type:on?'presenter-start':'presenter-stop'});if(on)broadcastView()}
-$('#raiseBtn').onclick=()=>setPresenter(!isPresenter);
-$('#followBtn').onclick=()=>{followPresenter=!followPresenter;$('#followBtn').textContent='発表者を追従: '+(followPresenter?'ON':'OFF');$('#followBtn').classList.toggle('follow',followPresenter)};
+function snapshot(){
+  const mapId=state.activeMapId;
+  if(!builtInMaps.some(map=>map.id===mapId))return null;
+  const data={presenter:tabId,mapId,zoom,scrollLeft:viewport.scrollLeft,scrollTop:viewport.scrollTop};
+  for(const key of drawingKeys)data[key]=state[key].filter(item=>item.mapId===mapId);
+  return data;
+}
+function refreshPresenter(){
+  $('#raiseBtn').classList.toggle('live',isPresenter);
+  $('#raiseBtn').textContent=isPresenter?'発表を終了':'挙手して発表';
+  const watching=Boolean(displayedBoard());
+  for(const id of ['mapSelect','mapFile','addMapBtn','overviewBtn','detailBtn','clearBtn','undoBtn','zoomRange'])$('#'+id).disabled=watching;
+  $('#presenterStatus').textContent=isPresenter?'あなたが発表中':remoteBoard?'発表者が共有中':'発表者なし';
+  renderMaps();
+  render();
+  if(displayedBoard()){
+    applyZoom(remoteBoard.zoom);
+    viewport.scrollTo(remoteBoard.scrollLeft,remoteBoard.scrollTop);
+  }
+}
+function receiveBoard(data){
+  const nextPresenter=data?.presenter||null;
+  if(nextPresenter===tabId&&isPresenter&&presenterId===tabId)return;
+  drag=null;
+  presenterId=nextPresenter;
+  if(presenterId!==tabId)isPresenter=false;
+  remoteBoard=presenterId!==tabId?data:null;
+  refreshPresenter();
+}
+function showConnectionError(){
+  $('#presenterStatus').textContent='発表ルームに接続できません。';
+}
+function sendBoard(action){
+  const data=action==='stop'?null:snapshot();
+  if(action!=='stop'&&!data){
+    $('#presenterStatus').textContent='発表には地図ライブラリの地図を選んでください。';
+    return;
+  }
+  if(!roomId){
+    sync?.postMessage({action,author:tabId,data});
+    receiveBoard(data);
+    return;
+  }
+  publishQueue=publishQueue.then(async()=>{
+    if(action==='update'&&!isPresenter)return;
+    const response=await fetch('../api/strategy-room.php?room='+roomId,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action,author:tabId,data})
+    });
+    if(!response.ok)throw new Error('発表ルームに接続できません');
+    const result=await response.json();
+    if(result.revision>=revision){revision=result.revision;receiveBoard(result.board)}
+  }).catch(showConnectionError);
+}
+function broadcastView(){
+  if(!isPresenter||remotePending)return;
+  remotePending=true;
+  setTimeout(()=>{remotePending=false;if(isPresenter)sendBoard('update')},180);
+}
+function syncState(){broadcastView()}
+$('#raiseBtn').onclick=()=>{
+  if(isPresenter){isPresenter=false;sendBoard('stop');refreshPresenter();return}
+  if(!builtInMaps.some(map=>map.id===state.activeMapId)){
+    $('#presenterStatus').textContent='発表には地図ライブラリの地図を選んでください。';
+    return;
+  }
+  isPresenter=true;
+  remoteBoard=null;
+  sendBoard('start');
+  refreshPresenter();
+};
+$('#followBtn').onclick=()=>{
+  followPresenter=!followPresenter;
+  $('#followBtn').textContent='発表者を追従: '+(followPresenter?'ON':'OFF');
+  $('#followBtn').classList.toggle('follow',followPresenter);
+  refreshPresenter();
+};
 $('#zoomRange').oninput=e=>{applyZoom(Number(e.target.value)/100);broadcastView()};
-viewport.addEventListener('scroll',()=>broadcastView(),{passive:true});
-if(sync)sync.onmessage=e=>{const m=e.data||{};if(m.type==='presenter-start'&&!isPresenter){$('#presenterStatus').textContent='発表者が共有中'}if(m.type==='presenter-stop'&&!isPresenter){$('#presenterStatus').textContent='発表者なし'}if(m.type==='view'&&followPresenter&&!isPresenter){if(m.mapId&&m.mapId!==state.activeMapId)switchMap(m.mapId,false);applyZoom(m.zoom);viewport.scrollTo({left:m.scrollLeft,top:m.scrollTop,behavior:'smooth'})}if(m.type==='state'&&!isPresenter){const localMaps=state.maps;state=m.state||state;if(!state.maps)state.maps=localMaps;normalizeState();save();render();renderMaps()}if(m.type==='map'&&followPresenter&&!isPresenter){switchMap(m.id,false)}};
+viewport.addEventListener('scroll',broadcastView,{passive:true});
+if(sync&&!roomId)sync.onmessage=({data:message})=>{
+  if(message.action==='start'||message.author===presenterId)receiveBoard(message.data);
+};
+async function pollRoom(){
+  try{
+    const response=await fetch('../api/strategy-room.php?room='+roomId,{cache:'no-store'});
+    if(!response.ok)throw new Error('発表ルームに接続できません');
+    const result=await response.json();
+    if(result.revision>revision){revision=result.revision;receiveBoard(result.board)}
+  }catch{showConnectionError()}
+  finally{setTimeout(pollRoom,1000)}
+}
+$('#roomBtn').onclick=async()=>{
+  const url=new URL(location.href);
+  url.hash='';
+  if(!roomId)url.searchParams.set('room',crypto.randomUUID().replaceAll('-',''));
+  try{await navigator.clipboard.writeText(url);alert('発表ルームの招待リンクをコピーしました')}
+  catch{prompt('このリンクを参加者に送ってください',url)}
+  if(!roomId)location.assign(url);
+};
 applyZoom(1);
 
 function normalizeState(){
   const maps=Array.isArray(state.maps)?state.maps:[];
-  const savedMapIds=new Set(maps.map(map=>map.id));
-  state.maps=[...builtInMaps.filter(map=>!savedMapIds.has(map.id)),...maps];
+  state.maps=[...builtInMaps,...maps.filter(map=>!builtInMaps.some(stock=>stock.id===map.id)&&!map.id.startsWith('iwao-'))];
   if(!state.maps.some(map=>map.id===state.activeMapId))state.activeMapId='kyushu';
-  for(const key of ['arrows','strokes','notes']){
-    state[key]=(Array.isArray(state[key])?state[key]:[]).map(item=>item.mapId?item:{...item,mapId:state.activeMapId});
+  for(const key of drawingKeys){
+    state[key]=(Array.isArray(state[key])?state[key]:[])
+      .map(item=>item.mapId?item:{...item,mapId:state.activeMapId})
+      .filter(item=>!replacedMaps.has(item.mapId)||state.mapEdition===2);
   }
+  state.mapEdition=2;
+
 }
 function showMap(src){
   const status=$('#mapStatus');
@@ -159,23 +268,23 @@ function showMap(src){
 function renderMaps(){
   const select=$('#mapSelect');
   select.replaceChildren(...state.maps.map(map=>new Option(map.name,map.id)));
-  select.value=state.activeMapId;
-  showMap(state.maps.find(map=>map.id===state.activeMapId)?.src);
+  select.value=displayedMapId();
+  showMap(state.maps.find(map=>map.id===displayedMapId())?.src);
 }
-function switchMap(id,broadcast=true){
+function switchMap(id){
+  if(displayedBoard())return;
   if(!state.maps.some(map=>map.id===id))return;
   drag=null;
   state.activeMapId=id;
   renderMaps();
   render();
   save();
-  if(broadcast&&sync)sync.postMessage({type:'map',id});
   if(isPresenter)broadcastView();
 }
-function onActiveMap(item){return item.mapId===state.activeMapId}
+function onActiveMap(item){return item.mapId===displayedMapId()}
 function renderIwaoRoutes(){
   const list=$('#iwaoRouteList');
-  for(const {id,faction,start,gate} of iwaoApproaches){
+  for(const {faction,start,gate} of iwaoApproaches){
     const card=document.createElement('div');
     card.className='route';
     const title=document.createElement('strong');
@@ -183,8 +292,8 @@ function renderIwaoRoutes(){
     const route=document.createElement('div');
     route.textContent=start+' → '+gate+' → 岩尾城';
     const button=document.createElement('button');
-    button.textContent='ルート図を表示';
-    button.onclick=()=>openIwaoMap('iwao-'+id);
+    button.textContent='九州全体図を表示';
+    button.onclick=()=>openIwaoMap('kyushu');
     card.append(title,route,button);
     list.append(card);
   }
@@ -202,17 +311,64 @@ $('#iwaoInnerBtn').onclick=()=>openIwaoMap('iwao-inner');
 $('#mapSelect').onchange=e=>switchMap(e.target.value);
 $('#addMapBtn').onclick=()=>$('#addMapFile').click();
 $('#addMapFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const name=prompt('地図名',f.name.replace(/\.[^.]+$/,''))||f.name;const src=URL.createObjectURL(f),id=uid();state.maps.push({id,name,src});switchMap(id,false)};
-$('#overviewBtn').onclick=()=>{applyZoom(.6);if(isPresenter)broadcastView()};
-$('#detailBtn').onclick=()=>{applyZoom(1.4);if(isPresenter)broadcastView()};
+$('#overviewBtn').onclick=()=>{switchMap('kyushu');applyZoom(.6);broadcastView()};
+$('#detailBtn').onclick=()=>{switchMap('iwao-detail');applyZoom(1);broadcastView()};
 
-document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{tool=b.dataset.tool;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===b))});
-board.addEventListener('pointerdown',e=>{if(e.target.closest('.note'))return;const p=getPoint(e);if(tool==='note'){state.notes.push({id:uid(),mapId:state.activeMapId,x:p.x,y:p.y,text:'作戦メモ'});save();render();syncState();return}if(tool==='pen'){drag={type:'pen',points:[p]};return}drag={type:'arrow',start:p};});
-board.addEventListener('pointermove',e=>{if(!drag||drag.type!=='pen')return;drag.points.push(getPoint(e));});board.addEventListener('pointerup',e=>{if(!drag)return;if(drag.type==='pen'){drag.points.push(getPoint(e));state.strokes.push({id:uid(),mapId:state.activeMapId,points:drag.points});drag=null;save();render();syncState();return}if(drag.type==='arrow'){const p=getPoint(e);state.arrows.push({mapId:state.activeMapId,x1:drag.start.x,y1:drag.start.y,x2:p.x,y2:p.y});drag=null;save();render();syncState();}});
+document.querySelectorAll('[data-tool]').forEach(button=>button.onclick=()=>{
+  tool=button.dataset.tool;
+  document.querySelectorAll('[data-tool]').forEach(item=>{
+    item.classList.toggle('active',item===button);
+    item.setAttribute('aria-pressed',String(item===button));
+  });
+});
+const preview=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+preview.setAttribute('fill','none');
+preview.setAttribute('stroke-width','5');
+preview.setAttribute('stroke-linecap','round');
+board.addEventListener('pointerdown',e=>{
+  if(displayedBoard()||drag||e.button!==0||e.target.closest('.note'))return;
+  const p=getPoint(e);
+  if(tool==='note'){
+    state.notes.push({id:uid(),mapId:state.activeMapId,x:p.x,y:p.y,text:'作戦メモ'});
+    save();render();syncState();return;
+  }
+  board.setPointerCapture(e.pointerId);
+  drag={type:tool,pointerId:e.pointerId,points:[p]};
+  preview.setAttribute('stroke',tool==='arrow'?'#ef6461':'#5ba7ff');
+  preview.removeAttribute('points');
+  if(tool==='arrow')preview.setAttribute('marker-end','url(#ah)');
+  else preview.removeAttribute('marker-end');
+  svg.append(preview);
+});
+board.addEventListener('pointermove',e=>{
+  if(drag?.pointerId!==e.pointerId)return;
+  const point=getPoint(e);
+  if(drag.type==='arrow')drag.points[1]=point;
+  else if(drag.points.length<1500)drag.points.push(point);
+  preview.setAttribute('points',drag.points.map(p=>p.x+','+p.y).join(' '));
+});
+board.addEventListener('pointerup',e=>{
+  if(drag?.pointerId!==e.pointerId)return;
+  const end=getPoint(e),start=drag.points[0],mapId=state.activeMapId;
+  if(drag.type==='pen')state.strokes.push({id:uid(),mapId,points:[...drag.points,end]});
+  else if(Math.hypot(start.x-end.x,start.y-end.y)>3){
+    state.arrows.push({mapId,x1:start.x,y1:start.y,x2:end.x,y2:end.y});
+  }
+  drag=null;
+  save();render();syncState();
+});
+board.addEventListener('pointercancel',e=>{
+  if(drag?.pointerId===e.pointerId){drag=null;preview.remove()}
+});
 $('#mapFile').onchange=e=>{const f=e.target.files[0];if(f)showMap(URL.createObjectURL(f))};
 $('#startAt').onchange=()=>{state.startAt=$('#startAt').value;save();renderRoutes()};
 $('#addRouteBtn').onclick=()=>{state.routes.push({id:uid(),name:$('#routeName').value,hours:Number($('#routeHours').value||0),owner:$('#routeOwner').value});$('#routeName').value='';$('#routeOwner').value='';save();renderRoutes();syncState()};
-$('#undoBtn').onclick=()=>{const annotations={arrow:state.arrows,pen:state.strokes,note:state.notes}[tool];const index=annotations.findLastIndex(onActiveMap);if(index<0)return;annotations.splice(index,1);save();render();syncState()};
-$('#clearBtn').onclick=()=>{if(confirm('矢印・メモ・ルートを全て消しますか？')){state={...state,arrows:[],strokes:[],notes:[],routes:[],startAt:$('#startAt').value};save();render();syncState()}};
+$('#undoBtn').onclick=()=>{if(displayedBoard())return;const annotations={arrow:state.arrows,pen:state.strokes,note:state.notes}[tool];const index=annotations.findLastIndex(onActiveMap);if(index<0)return;annotations.splice(index,1);save();render();syncState()};
+$('#clearBtn').onclick=()=>{
+  if(displayedBoard()||!confirm('この地図の矢印・手書き・メモを一括消去しますか？'))return;
+  for(const key of drawingKeys)state[key]=state[key].filter(item=>!onActiveMap(item));
+  drag=null;save();render();syncState();
+};
 $('#exportBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.download='shinsen-strategy.json';a.click()};
 $('#importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;state=JSON.parse(await f.text());normalizeState();$('#startAt').value=state.startAt||'';save();render();renderMaps()};
 $('#shareBtn').onclick=async()=>{const raw=encodeURIComponent(JSON.stringify(state));const url=location.origin+location.pathname+'#s='+btoa(unescape(encodeURIComponent(raw)));try{await navigator.clipboard.writeText(url);alert('共有リンクをコピーしました')}catch{prompt('このリンクを共有してください',url)}};
@@ -224,6 +380,7 @@ $('#startAt').value=state.startAt||'';
 renderMaps();
 render();
 renderIwaoRoutes();
+if(roomId){$('#roomBtn').textContent='発表ルームの招待リンクをコピー';pollRoom()}
 </script>
 </body>
 </html>
