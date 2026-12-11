@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>可児才蔵・連戦シミュレーター｜モブナガ</title>
+<style>
+:root{color-scheme:dark;--bg:#101923;--panel:#192635;--line:#394b5d;--ink:#eff4f7;--muted:#b8c6d3;--accent:#f4c980}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{max-width:1050px;margin:auto;padding:24px 18px 48px}h1{font-size:clamp(1.65rem,4vw,2.5rem);line-height:1.2;margin:.7rem 0}h2{font-size:1.1rem;margin:0 0 .75rem}a{color:var(--accent)}.muted,caption,small{color:var(--muted)}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:start}section,fieldset{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 14px;min-width:0}legend{color:var(--accent);font-weight:700}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{display:grid;gap:4px;font-size:.85rem}input,select,button{width:100%;min-width:0;padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}button{background:var(--accent);color:#20232a;border-color:transparent;cursor:pointer;font-weight:700}.results{overflow:auto}table{border-collapse:collapse;width:100%;font-size:.88rem}caption{text-align:left;padding:0 0 9px}th,td{border-bottom:1px solid var(--line);padding:8px;text-align:right;white-space:nowrap}th:first-child{text-align:left;white-space:normal}thead th{color:var(--accent)}summary{cursor:pointer;color:var(--accent)}@media(max-width:760px){.layout{grid-template-columns:1fr}}
+</style>
+<script src="battle.js?v=1" defer></script>
+</head>
+<body>
+<main>
+<a href="../">← ダメージシミュレーター</a>
+<h1>可児才蔵・連戦シミュレーター</h1>
+<p class="muted">5凸可児の「笹の才蔵」と、初手から撃てる即時戦法を比較します。初戦に勝った部隊は残兵を引き継ぎ、同じ条件の新しい相手と戦います。</p>
+<div class="layout">
+<form id="conditions">
+<fieldset><legend>兵力とダメージ</legend><div class="fields">
+<label>可児・比較武将の初期兵力<input name="allies" type="number" min="1" max="100000" value="10000" required></label>
+<label>新しい相手の初期兵力<input name="enemy" type="number" min="1" max="100000" value="10000" required></label>
+<label>相手の攻撃1発の被害<input name="incoming" type="number" min="0" max="100000" value="2000" required></label>
+<label>味方が毎ターン先に削る兵力<input name="support" type="number" min="0" max="100000" value="1500" required></label>
+<label>可児の満兵時100％ダメージ<input name="kaniBase" type="number" min="0" max="100000" value="2000" required></label>
+<label>比較武将の満兵時100％ダメージ<input name="rivalBase" type="number" min="0" max="100000" value="2100" required></label>
+</div></fieldset>
+<fieldset><legend>行動順と馬場</legend><div class="fields">
+<label>可児の行動順<select name="kaniOrder"><option value="after">相手の後</option><option value="before">相手の先</option></select></label>
+<label>比較武将の行動順<select name="rivalOrder"><option value="before">相手の先</option><option value="after">相手の後</option></select></label>
+<label>馬場の初期兵力<input name="baba" type="number" min="0" max="100000" value="10000" required></label>
+<label>馬場が通常攻撃を受ける確率（％）<input name="intercept" type="number" min="0" max="100" value="50" required></label>
+<label>相手攻撃が通常攻撃の割合（％）<input name="normalShare" type="number" min="0" max="100" value="100" required></label>
+<label>馬場が被弾時に回復した場合の兵力<input name="babaHeal" type="number" min="0" max="100000" value="1000" required></label>
+</div></fieldset>
+<fieldset><legend>戦法と回復</legend><div class="fields">
+<label>可児の固有発動率（％）<input name="kaniProc" type="number" min="0" max="100" value="30" required></label>
+<label>比較武将の即時戦法倍率（％）<input name="rivalRate" type="number" min="0" max="1000" value="250" required></label>
+<label>比較武将の発動率（％）<input name="rivalProc" type="number" min="0" max="100" value="100" required></label>
+<label>相手の毎ターン終了時回復<input name="enemyHeal" type="number" min="0" max="100000" value="1500" required></label>
+<label>可児の回復不可<select name="recoveryBlock"><option value="on">あり</option><option value="off">なし（効果の比較用）</option></select></label>
+<label>1戦の上限ターン<input name="turns" type="number" min="1" max="8" value="8" required></label>
+</div></fieldset>
+<button type="submit">この条件で試算</button>
+</form>
+<div>
+<section class="results" aria-labelledby="result-title">
+<h2 id="result-title">初戦と連戦の比較</h2>
+<table><caption>各編成を同じ乱数で10,000組試算</caption><thead><tr><th scope="col">指標</th><th scope="col">可児才蔵</th><th scope="col">即時戦法</th></tr></thead><tbody id="results"></tbody></table>
+<p id="summary" class="muted" role="status"></p>
+</section>
+<section>
+<h2>計算の前提</h2>
+<p class="muted">戦法ダメージは満兵時の火力に倍率と残兵率を掛ける簡易モデルです。武勇・統率・兵種の差は入力したダメージに含めます。相手の攻撃は毎ターン1発の固定ダメージです。</p>
+<p class="muted">味方の削りは毎ターン最初、敵の回復はターン終了時。可児の522％は1ターン準備し、着弾したターンを含む3ターンの敵回復を封じます。相手は毎戦1体のため、可児の撃破後の連発は計算対象外です。</p>
+<p class="muted">馬場の引き受け率は任意の仮定です。通常攻撃のみを引き受け、被弾して生存した場合は35％で設定値を回復します。可児の通常攻撃などは「味方が先に削る兵力」にまとめて見積もれます。勝てなかった試行には2戦目がありません。</p>
+</section>
+</div>
+</div>
+</main>
+</body>
+</html>
