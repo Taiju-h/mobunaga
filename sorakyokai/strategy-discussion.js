@@ -296,7 +296,7 @@ if (roomId) {
   };
   window.renderDiscussion = renderMarkers;
 
-  function avatarNode(id) {
+  function avatarNode(id, eager = false) {
     const avatar = avatars.get(id);
     const fallback = document.createElement('span');
     fallback.className = 'portrait fallback';
@@ -306,7 +306,8 @@ if (roomId) {
     const img = document.createElement('img');
     img.className = 'portrait';
     img.alt = '';
-    img.loading = 'lazy';
+    img.loading = eager ? 'eager' : 'lazy';
+    img.decoding = 'async';
     img.addEventListener('error', () => img.replaceWith(fallback), {once:true});
     img.src = avatar.src;
     return img;
@@ -316,11 +317,11 @@ if (roomId) {
     const search = avatarSearch.value.trim().normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0)-96));
     const selected = $('#chatIcon').value;
     const matches = [...avatars].filter(([id, g]) => !search || [g.name, g.kana, id].some(value => value.includes(search)));
-    avatarGrid.replaceChildren(...matches.map(([id, general]) => {
+    avatarGrid.replaceChildren(...matches.map(([id, general], index) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('aria-pressed', String(id === selected));
-      button.append(avatarNode(id), document.createTextNode(general.name));
+      button.append(avatarNode(id, index < 12), document.createTextNode(general.name));
       button.onclick = () => {
         $('#chatIcon').value = id;
         avatarGrid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
@@ -336,7 +337,7 @@ if (roomId) {
     const picked = avatars.get($('#chatIcon').value);
     avatarSelection.textContent = (picked ? '選択中 ' + picked.name + ' ／ ' : '') +
       (count ? count + '名から選べます。' : '該当する武将がいません。');
-    if (picked) avatarSelection.prepend(avatarNode($('#chatIcon').value));
+    if (picked) avatarSelection.prepend(avatarNode($('#chatIcon').value, true));
     $('#joinSubmit').disabled = !picked;
   }
 
@@ -355,51 +356,66 @@ if (roomId) {
       (a.kana || a.name).localeCompare(b.kana || b.name, 'ja');
   }
 
-  async function loadAvatars() {
-    const paths = ['database.json', 's4-additions.json', 'database.live.json'];
-    const results = await Promise.allSettled(paths.map(async path => {
-      const response = await fetch('../assets/' + path);
-      if (!response.ok) throw new Error('武将一覧を取得できません');
-      return (await response.json()).generals;
-    }));
-    const localLandGenerals = [
-      ['anayamanobukimi', '穴山信君', 'あなやまのぶきみ'],
-      ['inabashigemichi', '稲葉重通', 'いなばしげみち'],
-      ['odanobukiyo', '織田信清', 'おだのぶきよ'],
-      ['onoharufusa', '大野治房', 'おおのはるふさ'],
-      ['shishidotakaie', '宍戸隆家', 'ししどたかいえ'],
-    ];
-    const roster = new Map();
-    for (const result of results) {
-      if (result.status !== 'fulfilled' || !Array.isArray(result.value)) continue;
-      for (const row of result.value) {
-        if (!row || !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(row.id) || typeof row.name !== 'string') continue;
-        const known = roster.get(row.id);
-        const portrait = /^assets\/portraits\/[a-z0-9_.-]+\.(?:webp|png|jpe?g)$/i.test(row.portrait || '') ? row.portrait : null;
-        const match = String(row.current_tier || '').match(/^(?:GodTier|Tier\s*(\d+(?:\.\d+)?))$/i);
-        const tier = match ? (match[1] === undefined ? -1 : Number(match[1])) : known?.tier ?? 99;
-        const rarity = Number(row.rarity) || known?.rarity || 0;
-        roster.set(row.id, {name:row.name, tier, rarity, kana:typeof row.kana === 'string' ? row.kana : known?.kana || '',
-          src:portrait ? '../' + portrait : known?.src || '../assets/portraits/' + row.id + '.webp'});
-      }
+  // Compact initial roster derived from assets/database.json and assets/s4-additions.json.
+  const initialRoster = [["akechihidemitsu","明智秀満","あけちひでみつ","Tier3",5,"assets/portraits/akechihidemitsu.webp"],["akechimitsuhide","明智光秀","あけちみつひで","Tier1",5,"assets/portraits/akechimitsuhide.webp"],["amagoharuhisa","尼子晴久","あまごはるひさ","Tier3",5,"assets/portraits/amagoharuhisa.webp"],["amakasukagemochi","甘粕景持","あまかすかげもち","Tier4",5,"assets/portraits/amakasukagemochi.webp"],["amakasukagetsugu","甘粕景継","あまかすかげつぐ","Tier3",4,"assets/portraits/amakasukagetsugu.webp"],["amaritorayasu","甘利虎泰","あまりとらやす","Tier3",5,"assets/portraits/amaritorayasu.webp"],["andouchikasue","安東愛季","あんどうちかすえ","Tier4",5,"assets/portraits/andouchikasue.webp"],["andoumorinari","安藤守就","あんどうもりなり","Tier3",4,"assets/portraits/andoumorinari.webp"],["arakimurashige","荒木村重","あらきむらしげ","Tier3",5,"assets/portraits/arakimurashige.webp"],["asakurayoshikage","朝倉義景","あさくらよしかげ","Tier4",5,"assets/portraits/asakurayoshikage.webp"],["atagifuyuyasu","安宅冬康","あたぎふゆやす","Tier2",5,"assets/portraits/atagifuyuyasu.webp"],["azainagamasa","浅井長政","あざいながまさ","Tier2",5,"assets/portraits/azainagamasa.webp"],["babanobuharu","馬場信春","ばばのぶはる","Tier1",5,"assets/portraits/babanobuharu.webp"],["chisakakagechika","千坂景親","ちさかかげちか","Tier4",5,"assets/portraits/chisakakagechika.webp"],["chousokabemotochika","長宗我部元親","ちょうそかべもとちか","Tier2",5,"assets/portraits/chousokabemotochika.webp"],["dateharumune","伊達晴宗","だてはるむね","Tier2",5,"assets/portraits/dateharumune.webp"],["datemasamune","伊達政宗","だてまさむね","Tier0",5,"assets/portraits/datemasamune.webp"],["dateterumune","伊達輝宗","だててるむね","Tier4",5,"assets/portraits/dateterumune.webp"],["endounaotsune","遠藤直経","えんどうなおつね","Tier3",4,"assets/portraits/endounaotsune.webp"],["fujibayashimasayasu","藤林正保","ふじばやしまさやす","Tier4",5,"assets/portraits/fujibayashimasayasu.webp"],["fukudomechikamasa","福留親政","ふくどめちかまさ","Tier3",4,"assets/portraits/fukudomechikamasa.webp"],["fukuharasadatoshi","福原貞俊","ふくはらさだとし","Tier3",4,"assets/portraits/fukuharasadatoshi.webp"],["fukushimamasanori","福島正則","ふくしままさのり","Tier1",5,"assets/portraits/fukushimamasanori.webp"],["hachisukaiemasa","蜂須賀家政","はちすかいえまさ","Tier3",4,"assets/portraits/hachisukaiemasa.webp"],["hachisukakoroku","蜂須賀小六","はちすかころく","Tier4",5,"assets/portraits/hachisukakoroku.webp"],["haratoratane","原虎胤","はらとらたね","Tier4",5,"assets/portraits/haratoratane.webp"],["higuchikanetoyo","樋口兼豊","ひぐちかねとよ","Tier4",5,"assets/portraits/higuchikanetoyo.webp"],["hondamasanobu","本多正信","ほんだまさのぶ","Tier1",5,"assets/portraits/hondamasanobu.webp"],["hondatadakatsu","本多忠勝","ほんだただかつ","Tier1",5,"assets/portraits/hondatadakatsu.webp"],["honganjikennyo","本願寺顕如","ほんがんじけんにょ","Tier1",5,"assets/portraits/honganjikennyo.webp"],["horinaomasa","堀直政","ほりなおまさ","Tier2",5,"assets/portraits/horinaomasa.webp"],["hoshinamasatoshi","保科正俊","ほしなまさとし","Tier3",4,"assets/portraits/hoshinamasatoshi.webp"],["houjoutsunashige","北条綱成","ほうじょうつなしげ","Tier1",5,"assets/portraits/houjoutsunashige.webp"],["houjouujiyasu","北条氏康","ほうじょううじやす","Tier0",5,"assets/portraits/houjouujiyasu.webp"],["ichijounobutatsu","一条信龍","いちじょうのぶたつ","Tier3",5,"assets/portraits/ichijounobutatsu.webp"],["ikedasen","池田せん","いけだせん","Tier3",4,"assets/portraits/ikedasen.webp"],["ikedaterumasa","池田輝政","いけだてるまさ","Tier3",4,"assets/portraits/ikedaterumasa.webp"],["ikedatsuneoki","池田恒興","いけだつねおき","Tier3",4,"assets/portraits/ikedatsuneoki.webp"],["imagawayoshimoto","今川義元","いまがわよしもと","Tier2",5,"assets/portraits/imagawayoshimoto.webp"],["inabaittetsu","稲葉一鉄","いなばいってつ","Tier4",5,"assets/portraits/inabaittetsu.webp"],["isonokazumasa","磯野員昌","いそのかずまさ","Tier3",4,"assets/portraits/isonokazumasa.webp"],["itagakinobukata","板垣信方","いたがきのぶかた","Tier3",5,"assets/portraits/itagakinobukata.webp"],["iwakichikataka","岩城親隆","いわきちかたか","Tier3",4,"assets/portraits/iwakichikataka.webp"],["jukeini","寿桂尼","じゅけいに","Tier3",5,"assets/portraits/jukeini.webp"],["kakizakikageie","柿崎景家","かきざきかげいえ","Tier0",5,"assets/portraits/kakizakikageie.webp"],["kanisaizou","可児才蔵","かにさいぞう","Tier3",5,"assets/portraits/kanisaizou.webp"],["katoukiyomasa","加藤清正","かとうきよまさ","Tier3",5,"assets/portraits/katoukiyomasa.webp"],["katouyoshiakira","加藤嘉明","かとうよしあきら","Tier3",5,"assets/portraits/katouyoshiakira.webp"],["kawadanagachika","河田長親","かわだながちか","Tier4",5,"assets/portraits/kawadanagachika.webp"],["kichou","帰蝶","きちょう","Tier1",5,"assets/portraits/kichou.webp"],["kikkawahiroie","吉川広家","きっかわひろいえ","Tier3",4,"assets/portraits/kikkawahiroie.webp"],["kojimayatarou","小島弥太郎","こじまやたろう","Tier3",5,"assets/portraits/kojimayatarou.webp"],["kourikikiyonaga","高力清長","こうりききよなが","Tier4",5,"assets/portraits/kourikikiyonaga.webp"],["kunishimotosuke","国司元相","くにしもとすけ","Tier3",4,"assets/portraits/kunishimotosuke.webp"],["kunohemasazane","九戸政実","くのへまさざね","Tier3",4,"assets/portraits/kunohemasazane.webp"],["kuriyamazensuke","栗山善助","くりやまぜんすけ","Tier3",4,"assets/portraits/kuriyamazensuke.webp"],["kurodakanbee","黒田官兵衛","くろだかんべえ","Tier1",5,"assets/portraits/kurodakanbee.webp"],["maedakeiji","前田慶次","まえだけいじ","Tier2",5,"assets/portraits/maedakeiji.webp"],["maedatoshiie","前田利家","まえだとしいえ","Tier2",5,"assets/portraits/maedatoshiie.webp"],["magaranaotaka","真柄直隆","まがらなおたか","Tier3",5,"assets/portraits/magaranaotaka.webp"],["matsu","まつ","まつ","Tier2",5,"assets/portraits/matsu.webp"],["matsudairanobuyasu","松平信康","まつだいらのぶやす","Tier3",5,"assets/portraits/matsudairanobuyasu.webp"],["matsunagahisahide","松永久秀","まつながひさひで","Tier2",5,"assets/portraits/matsunagahisahide.webp"],["miyabekeijun","宮部継潤","みやべけいじゅん","Tier3",5,"assets/portraits/miyabekeijun.webp"],["miyoshijikkyuu","三好実休","みよしじっきゅう","Tier1",5,"assets/portraits/miyoshijikkyuu.webp"],["moriyoshinari","森可成","もりよしなり","Tier3",5,"assets/portraits/moriyoshinari.webp"],["mourimotonari","毛利元就","もうりもとなり","Tier1",5,"assets/portraits/mourimotonari.webp"],["mouritakamoto","毛利隆元","もうりたかもと","Tier3",5,"assets/portraits/mouritakamoto.webp"],["mouriterumoto","毛利輝元","もうりてるもと","Tier3",4,"assets/portraits/mouriterumoto.webp"],["naganonarimasa","長野業正","ながのなりまさ","Tier2",5,"assets/portraits/naganonarimasa.webp"],["naitoumasatoyo","内藤昌豊","ないとうまさとよ","Tier2",5,"assets/portraits/naitoumasatoyo.webp"],["nanbuharumasa","南部晴政","なんぶはるまさ","Tier4",5,"assets/portraits/nanbuharumasa.webp"],["naritakai","成田甲斐","なりたかい","Tier2",5,"assets/portraits/naritakai.webp"],["nene","ねね","ねね","Tier1",5,"assets/portraits/nene.webp"],["obatakagenori","小幡景憲","おばたかげのり","Tier3",4,"assets/portraits/obatakagenori.webp"],["obutoramasa","飯富虎昌","おぶとらまさ","Tier2",5,"assets/portraits/obutoramasa.webp"],["odanobunaga","織田信長","おだのぶなが","Tier1",5,"assets/portraits/odanobunaga.webp"],["ogou","お江","おごう","Tier3",5,"assets/portraits/ogou.webp"],["ohatsu","お初","おはつ","Tier1",5,"assets/portraits/ohatsu.webp"],["oichi","お市","おいち","Tier2",5,"assets/portraits/oichi.webp"],["okabemotonobu","岡部元信","おかべもとのぶ","Tier4",5,"assets/portraits/okabemotonobu.webp"],["oniniwasagetsusai","鬼庭左月斎","おににわさげつさい","Tier3",4,"assets/portraits/oniniwasagetsusai.webp"],["oohouritsuru","大祝鶴","おおほうりつる","Tier2",5,"assets/portraits/oohouritsuru.webp"],["ookubonagayasu","大久保長安","おおくぼながやす","Tier4",5,"assets/portraits/ookubonagayasu.webp"],["ookubotadayo","大久保忠世","おおくぼただよ","Tier3",4,"assets/portraits/ookubotadayo.webp"],["ootagyuuichi","太田牛一","おおたぎゅういち","Tier3",4,"assets/portraits/ootagyuuichi.webp"],["ootasukemasa","太田資正","おおたすけまさ","Tier2",5,"assets/portraits/ootasukemasa.webp"],["oouchiyoshitaka","大内義隆","おおうちよしたか","Tier2",5,"assets/portraits/oouchiyoshitaka.webp"],["oyamadanobushige","小山田信茂","おやまだのぶしげ","Tier3",4,"assets/portraits/oyamadanobushige.webp"],["oyamadashigemasa","小山田茂誠","おやまだしげまさ","Tier3",4,"assets/portraits/oyamadashigemasa.webp"],["saegusamasazada","三枝昌貞","さえぐさまさざだ","Tier3",4,"assets/portraits/saegusamasazada.webp"],["saitoutoshimitsu","斎藤利三","さいとうとしみつ","Tier3",4,"assets/portraits/saitoutoshimitsu.webp"],["saitouyoshitatsu","斎藤義龍","さいとうよしたつ","Tier4",5,"assets/portraits/saitouyoshitatsu.webp"],["sakaimasahisa","坂井政尚","さかいまさひさ","Tier3",4,"assets/portraits/sakaimasahisa.webp"],["sakaitadatsugu","酒井忠次","さかいただつぐ","Tier2",5,"assets/portraits/sakaitadatsugu.webp"],["sakakibarayasumasa","榊原康政","さかきばらやすまさ","Tier2",5,"assets/portraits/sakakibarayasumasa.webp"],["sakumamorimasa","佐久間盛政","さくまもりまさ","Tier3",4,"assets/portraits/sakumamorimasa.webp"],["sakumanobumori","佐久間信盛","さくまのぶもり","Tier2",5,"assets/portraits/sakumanobumori.webp"],["sanadamasayuki","真田昌幸","さなだまさゆき","Tier0",5,"assets/portraits/sanadamasayuki.webp"],["satakeyoshishige","佐竹義重","さたけよししげ","Tier2",5,"assets/portraits/satakeyoshishige.webp"],["satomiyoshitaka","里見義堯","さとみよしたか","Tier3",5,"assets/portraits/satomiyoshitaka.webp"],["sengokugonbee","仙石権兵衛","せんごくごんべえ","Tier3",4,"assets/portraits/sengokugonbee.webp"],["sentouin","仙桃院","せんとういん","Tier3",5,"assets/portraits/sentouin.webp"],["shibatakatsuie","柴田勝家","しばたかついえ","Tier1",5,"assets/portraits/shibatakatsuie.webp"],["shibatashigeie","新発田重家","しばたしげいえ","Tier3",4,"assets/portraits/shibatashigeie.webp"],["shimazutakahisa","島津貴久","しまづたかひさ","Tier2",5,"assets/portraits/shimazutakahisa.webp"],["shimotakasadakiyo","下方貞清","しもたかさだきよ","Tier3",4,"assets/portraits/shimotakasadakiyo.webp"],["sogoukazumasa","十河一存","そごうかずまさ","Tier3",5,"assets/portraits/sogoukazumasa.webp"],["soumamoritane","相馬盛胤","そうまもりたね","Tier3",5,"assets/portraits/soumamoritane.webp"],["sueharukata","陶晴賢","すえはるかた","Tier3",5,"assets/portraits/sueharukata.webp"],["suibarachikanori","水原親憲","すいばらちかのり","Tier3",4,"assets/portraits/suibarachikanori.webp"],["suwahime","諏訪姫","すわひめ","Tier4",5,"assets/portraits/suwahime.webp"],["suzukisadayuu","鈴木佐大夫","すずきさだゆう","Tier2",5,"assets/portraits/suzukisadayuu.webp"],["suzukishigetomo","鈴木重朝","すずきしげとも","Tier3",4,"assets/portraits/suzukishigetomo.webp"],["tachibanadousetsu","立花道雪","たちばなどうせつ","Tier1",5,"assets/portraits/tachibanadousetsu.webp"],["tachibanaginchiyo","立花誾千代","たちばなぎんちよ","Tier0",5,"assets/portraits/tachibanaginchiyo.webp"],["tadasanpachirou","多田三八郎","たださんぱちろう","Tier3",4,"assets/portraits/tadasanpachirou.webp"],["takahashijouun","高橋紹運","たかはしじょううん","Tier2",5,"assets/portraits/takahashijouun.webp"],["takedashingen","武田信玄","たけだしんげん","Tier0",5,"assets/portraits/takedashingen.webp"],["takedayoshinobu","武田義信","たけだよしのぶ","Tier3",4,"assets/portraits/takedayoshinobu.webp"],["takenakahanbee","竹中半兵衛","たけなかはんべえ","Tier3",5,"assets/portraits/takenakahanbee.webp"],["tokugawaieyasu","徳川家康","とくがわいえやす","Tier1",5,"assets/portraits/tokugawaieyasu.webp"],["toriimototada","鳥居元忠","とりいもとただ","Tier3",4,"assets/portraits/toriimototada.webp"],["toyotomihideyoshi","豊臣秀吉","とよとみひでよし","Tier0",5,"assets/portraits/toyotomihideyoshi.webp"],["tsudasanchou","津田算長","つださんちょう","Tier3",5,"assets/portraits/tsudasanchou.webp"],["tsumakihiroko","妻木熙子","つまきひろこ","Tier3",5,"assets/portraits/tsumakihiroko.webp"],["uesugikenshin","上杉謙信","うえすぎけんしん","Tier1",5,"assets/portraits/uesugikenshin.webp"],["ujiiebokuzen","氏家卜全","うじいえぼくぜん","Tier3",4,"assets/portraits/ujiiebokuzen.webp"],["uragamimunekage","浦上宗景","うらがみむねかげ","Tier3",5,"assets/portraits/uragamimunekage.webp"],["usamisadamitsu","宇佐美定満","うさみさだみつ","Tier1",5,"assets/portraits/usamisadamitsu.webp"],["wakizakayasuharu","脇坂安治","わきざかやすはる","Tier3",4,"assets/portraits/wakizakayasuharu.webp"],["yamagatamasakage","山県昌景","やまがたまさかげ","Tier2",5,"assets/portraits/yamagatamasakage.webp"],["yamamotokansuke","山本勘助","やまもとかんすけ","Tier1",5,"assets/portraits/yamamotokansuke.webp"],["yamauchikazutoyo","山内一豊","やまうちかずとよ","Tier3",4,"assets/portraits/yamauchikazutoyo.webp"],["yokoyamakinai","横山喜内","よこやまきない","Tier3",4,"assets/portraits/yokoyamakinai.webp"],["yuukihideyasu","結城秀康","ゆうきひでやす","Tier3",4,"assets/portraits/yuukihideyasu.webp"],["zuikeiin","瑞渓院","ずいけいいん","Tier3",5,"assets/portraits/zuikeiin.webp"]];
+  const localLandGenerals = [
+    ['anayamanobukimi', '穴山信君', 'あなやまのぶきみ'],
+    ['inabashigemichi', '稲葉重通', 'いなばしげみち'],
+    ['odanobukiyo', '織田信清', 'おだのぶきよ'],
+    ['onoharufusa', '大野治房', 'おおのはるふさ'],
+    ['shishidotakaie', '宍戸隆家', 'ししどたかいえ'],
+  ];
+  const roster = new Map();
+
+  function addRosterRows(rows) {
+    for (const row of rows) {
+      if (!row || !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(row.id) || typeof row.name !== 'string') continue;
+      const known = roster.get(row.id);
+      const portrait = /^assets\/portraits\/[a-z0-9_.-]+\.(?:webp|png|jpe?g)$/i.test(row.portrait || '') ? row.portrait : null;
+      const match = String(row.current_tier || '').match(/^(?:GodTier|Tier\s*(\d+(?:\.\d+)?))$/i);
+      const tier = match ? (match[1] === undefined ? -1 : Number(match[1])) : known?.tier ?? 99;
+      const rarity = Number(row.rarity) || known?.rarity || 0;
+      roster.set(row.id, {name:row.name, tier, rarity, kana:typeof row.kana === 'string' ? row.kana : known?.kana || '',
+        src:portrait ? '../' + portrait : known?.src || '../assets/portraits/' + row.id + '.webp'});
     }
-    if (!roster.size) {
-      avatarSelection.textContent = '武将一覧を読み込めません。ページを再読み込みしてください。';
-      return;
-    }
-    for (const [id, name, kana] of localLandGenerals) {
-      if (!roster.has(id)) roster.set(id, {name, kana, tier:99, rarity:0, src:'../assets/portraits/' + id + '.webp'});
-    }
+  }
+
+  function publishRoster() {
+    avatars.clear();
     for (const [id, row] of [...roster].sort(([, a], [, b]) => avatarOrder(a, b))) {
       avatars.set(id, row);
     }
-    displayProfile();
-    renderChat();
-    renderMarkers();
+  }
+
+  function loadInitialAvatars() {
+    addRosterRows(initialRoster.map(([id,name,kana,current_tier,rarity,portrait]) => ({id,name,kana,current_tier,rarity,portrait})));
+    for (const [id, name, kana] of localLandGenerals) {
+      if (!roster.has(id)) roster.set(id, {name, kana, tier:99, rarity:0, src:'../assets/portraits/' + id + '.webp'});
+    }
+    publishRoster();
+  }
+
+  async function refreshLiveAvatars() {
+    try {
+      const response = await fetch('../assets/database.live.json');
+      if (!response.ok) return;
+      const {generals} = await response.json();
+      if (!Array.isArray(generals)) return;
+      const before = JSON.stringify([...roster]);
+      addRosterRows(generals);
+      if (before === JSON.stringify([...roster])) return;
+      publishRoster();
+      renderAvatarChoices();
+      renderChat();
+      renderMarkers();
+    } catch {
+      // The bundled roster remains usable when the live catalog is unavailable.
+    }
   }
 
   avatarSearch.addEventListener('input', renderAvatarChoices);
-  loadAvatars();
+  loadInitialAvatars();
+  refreshLiveAvatars();
   profileForm.onsubmit = event => {
     event.preventDefault();
     const name = $('#chatName').value.trim();
