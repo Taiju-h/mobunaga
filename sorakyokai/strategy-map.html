@@ -22,7 +22,7 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
 .board{touch-action:none}
 [hidden]{display:none!important}
 .room-panel{position:sticky;top:12px}.room-panel form{margin:8px 0}.chat-log{height:min(45vh,420px);overflow:auto;padding:6px;background:#0e1620;border-radius:8px;overflow-wrap:anywhere}.chat-log article{padding:7px;border-bottom:1px solid var(--line);white-space:pre-wrap}.chat-log button,.map-marker{color:var(--ink);background:#192b3d;border:1px solid var(--line);border-radius:7px;cursor:pointer}.chat-log button{display:block;margin-top:4px}.room-tools{margin:8px 0}.map-marker{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;white-space:nowrap}.map-marker.piece{border:0;background:#174987;padding:5px 8px 2px;clip-path:polygon(0 30%,30% 30%,30% 0,70% 0,70% 30%,100% 30%,100% 100%,0 100%);min-width:44px;min-height:30px}.map-marker.enemy{background:#9e353b}.map-marker.thread{font-size:11px;padding:2px 4px;transform:translate(8px,-110%)}.map-marker.selected{outline:2px solid var(--gold);z-index:2;font-size:16px}.map-marker.unread{border-color:var(--gold)}#roomMarkers{pointer-events:none}#roomStatus{min-height:1em}
-@media(min-width:901px){body:has(.room-panel:not([hidden])) .layout{height:calc(100dvh - var(--header-height, 76px));min-height:0}body:has(.room-panel:not([hidden])) .side{overflow:auto}.room-panel{position:static}}
+
 .join-pending>header,.join-pending>.layout{visibility:hidden}
 .join-dialog{width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:clamp(20px,6vw,32px);border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);box-shadow:0 18px 60px #0008}
 .join-dialog::backdrop{background:#0f1720d9}
@@ -41,6 +41,45 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
 #planForm{width:100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #planForm input,#planForm select{max-width:100%;background:#0e1620;color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px}
 #planStatus:empty{display:none}
+body>header{display:block;padding:0;position:sticky;top:0;z-index:12}
+.menu-row{min-width:0;display:flex;align-items:center;gap:8px;padding:6px 10px}
+.menu-row h1{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(15px,3vw,18px)}
+.top-button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:4px 9px;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:var(--panel);cursor:pointer}
+.map-menu>summary{list-style:none;min-width:40px;font-size:19px}.map-menu>summary::-webkit-details-marker{display:none}
+.menu-panel{position:absolute;right:8px;top:44px;width:min(520px,calc(100% - 16px));max-height:65dvh;overflow:auto;z-index:4;padding:10px;background:#111b26;border:1px solid var(--line);border-radius:9px;box-shadow:0 8px 25px #0008}
+.menu-panel .toolbar,.menu-panel .presenter{margin-bottom:8px}
+#chatNotice{width:100%;height:49px;text-align:left;padding:0 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:0;color:var(--ink);background:#24394c;cursor:pointer}
+#planBar{margin:0;border:0;border-top:1px solid var(--line);border-radius:0;padding:4px 8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
+#planBar #newPlan{grid-column:2;grid-row:1}
+#planTabs{min-width:0;grid-column:1;grid-row:1;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:thin;-webkit-overflow-scrolling:touch;scroll-padding-inline:4px}
+#planTabs button{white-space:nowrap}
+#planTabs button.unread::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:6px;background:#ff625e;vertical-align:2px}
+#showPlan,#planForm,#planStatus{grid-column:1/-1;justify-self:start}
+#planForm{width:100%}#planStatus{margin:0}
+.board.pan{touch-action:pan-x pan-y}
+body.in-room .layout{display:block;height:calc(100dvh - var(--header-height,49px));min-height:0}
+body.in-room .board-wrap{height:100%;padding:6px}
+body.in-room .side{display:contents}
+#discussion{position:fixed;left:auto;top:auto;right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));z-index:11;width:min(410px,calc(100% - 16px));max-height:calc(100dvh - var(--header-height,49px) - 16px);overflow:auto;box-sizing:border-box;padding:9px;background:#121e2cf5;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 30px #0008}
+#discussion.expanded{width:min(820px,calc(100% - 16px))}
+.chat-heading{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.chat-heading h2{min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-heading .actions{flex-wrap:nowrap}.chat-heading button{white-space:nowrap;padding:4px 6px}
+#chatScope{font-size:14px}
+#chatLog{height:108px;padding:2px 5px}
+#chatLog article{box-sizing:border-box;height:26px;display:flex;gap:5px;align-items:center;padding:2px;font-size:13px;white-space:nowrap;overflow:hidden}
+#chatLog article strong{max-width:36%;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+#chatLog article div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#chatLog article button{flex:none;margin:0;padding:0 4px;font-size:11px}
+#discussion.expanded #chatLog{height:min(55dvh,560px);padding:6px}
+#discussion.expanded #chatLog article{display:block;height:auto;padding:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+#discussion.expanded #chatLog article button{margin-top:4px}
+#chatForm{display:flex;align-items:end;gap:5px;margin:6px 0 0}
+#chatText{min-width:0;min-height:36px;font-size:16px;resize:vertical}
+#discussion.expanded #chatText{min-height:62px}
+#chatForm button{white-space:nowrap}
+#roomStatus:empty{display:none}
+@media(max-width:620px){#planBar #newPlan,#planTabs button{font-size:12px;padding:5px 6px}#planBar{gap:2px}#planTabs{gap:4px}}
 </style>
 </head>
 <body>
@@ -61,12 +100,18 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
       </form>
 </dialog>
 <header>
-  <h1>真戦 作戦マップ</h1>
+  <div id="menuRow" class="menu-row">
+    <h1>真戦 作戦マップ</h1>
+    <button id="chatOpen" class="top-button" type="button" hidden aria-controls="discussion" aria-expanded="false">チャット</button>
+    <details id="mapMenu" class="map-menu">
+      <summary class="top-button" aria-label="操作メニュー"><span aria-hidden="true">☰</span></summary>
+      <div class="menu-panel">
   <div class="toolbar">
     <a href="index.html">敵軍DB</a>
     <a href="faction-map.html">陣営分布マップ</a>
     <label>マップ読込<input id="mapFile" type="file" accept="image/*" hidden></label>
-    <button data-tool="arrow" class="active" aria-pressed="true">矢印モード</button>
+    <button data-tool="pan" class="active" aria-pressed="true">地図を移動</button>
+    <button data-tool="arrow" aria-pressed="false">矢印モード</button>
     <button data-tool="pen" aria-pressed="false">手書きモード</button>
     <button data-tool="note" aria-pressed="false">メモ</button>
     <button id="overviewBtn">小地図</button>
@@ -78,9 +123,17 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
     <button id="exportBtn">JSON保存</button>
     <label>JSON読込<input id="importFile" type="file" accept=".json,application/json" hidden></label>
   </div>
-</header>
-<div class="layout">
-  <main class="board-wrap" id="viewport"><div class="presenter"><label>拡大 <input id="zoomRange" type="range" min="50" max="200" step="10" value="100"></label></div>
+        <div class="presenter"><label>拡大 <input id="zoomRange" type="range" min="20" max="200" step="1" value="100"></label></div>
+        <div class="presenter"><strong>地図:</strong><select id="mapSelect"></select><button id="addMapBtn">地図を追加</button><label id="addMapFileLabel" hidden>画像選択<input id="addMapFile" type="file" accept="image/*" hidden></label></div>
+        <div class="actions" id="roomMenuActions" hidden>
+          <button id="profileEdit" type="button">名前・アイコン</button>
+          <button id="pinChat" type="button">地点を選ぶ</button>
+          <button id="addPiece" type="button">凸 部隊を置く</button>
+        </div>
+      </div>
+    </details>
+  </div>
+  <button id="chatNotice" type="button" hidden aria-controls="discussion" aria-live="polite"></button>
     <section id="planBar" class="presenter" aria-label="作戦案" hidden>
       <button id="newPlan" type="button">作戦案地図を作成</button>
       <button id="showPlan" type="button" hidden>この地図を見て</button>
@@ -93,7 +146,11 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
       </form>
       <p id="planStatus" class="hint" role="status"></p>
     </section>
-    <div class="presenter"><strong>地図:</strong><select id="mapSelect"></select><button id="addMapBtn">地図を追加</button><label id="addMapFileLabel" hidden>画像選択<input id="addMapFile" type="file" accept="image/*" hidden></label></div><div id="board" class="board">
+</header>
+<div class="layout">
+  <main class="board-wrap" id="viewport">
+
+    <div id="board" class="board pan">
       <img id="mapImg" alt="真戦マップ" hidden>
       <div id="overlay" class="layer"><svg id="svg" viewBox="0 0 1200 800" preserveAspectRatio="none"></svg></div>
       <div id="notes" class="layer"></div>
@@ -104,14 +161,17 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
   </main>
   <aside class="side">
     <section id="discussion" class="room-panel" hidden>
-      <h2>作戦チャット</h2>
+      <div class="chat-heading">
+        <h2 id="chatScope">全体チャット</h2>
+        <div class="actions">
+          <button id="allChat" type="button" hidden>全体</button>
+          <button id="chatExpand" type="button" aria-pressed="false">大きくする</button>
+          <button id="chatClose" type="button" aria-label="チャットを閉じる">閉じる</button>
+        </div>
+      </div>
 
       <div id="roomControls" hidden>
-        <div class="actions room-tools">
-          <button id="profileEdit" type="button">名前・アイコン</button>
-          <button id="pinChat" type="button">地点を選ぶ</button>
-          <button id="addPiece" type="button">凸 部隊を置く</button>
-        </div>
+
         <form id="pieceForm" class="field" hidden>
           <label>部隊・地点名<input id="pieceLabel" maxlength="32" placeholder="例：北の神社"></label>
           <label>陣営<select id="pieceSide"><option value="ally">味方</option><option value="enemy">敵</option></select></label>
@@ -119,11 +179,10 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
           <label>戦況<select id="pieceCondition"><option>未評価</option><option>優勢</option><option>均衡</option><option>劣勢</option></select></label>
           <div class="actions"><button>保存</button><button id="movePiece" type="button">移動</button><button id="removePiece" type="button">削除</button><button id="closePiece" type="button">閉じる</button></div>
         </form>
-        <div class="actions"><button id="allChat" type="button">全体チャット</button></div>
-        <p id="chatScope" class="hint">全体チャット</p>
+
         <div id="chatLog" class="chat-log" tabindex="0" aria-label="発言履歴"></div>
         <form id="chatForm" class="field">
-          <label>発言<textarea id="chatText" maxlength="480" required rows="2"></textarea></label>
+          <textarea id="chatText" maxlength="480" required rows="1" aria-label="発言" placeholder="メッセージを入力"></textarea>
           <div class="actions"><button>送信</button></div>
         </form>
       </div>
@@ -171,7 +230,7 @@ const builtInMaps=[
   {id:'iwao-inner',name:'岩尾城・東西前哨地',src:mapDirectory+'iwao-outposts.webp'},
 
 ];
-let tool='arrow',state={arrows:[],strokes:[],notes:[],routes:[],startAt:'',maps:[],activeMapId:'kyushu'};
+let tool='pan',state={arrows:[],strokes:[],notes:[],routes:[],startAt:'',maps:[],activeMapId:'kyushu'};
 let drag=null,zoom=1,activePlan=null;
 const room=new URL(location.href).searchParams.get('room');
 const roomId=/^[a-f0-9]{32}$/.test(room||'') ? room : null;
@@ -185,7 +244,7 @@ function openPlan(plan){
   drag=null;
   activePlan=plan;
   for(const id of ['mapSelect','mapFile','addMapBtn','overviewBtn','detailBtn'])document.getElementById(id).disabled=Boolean(plan);
-  applyZoom(plan?.baseMap==='kyushu' ? .6 : 1);
+  applyZoom(plan?.baseMap==='kyushu' ? smallMapZoom() : 1);
   renderMaps();
   render();
   viewport.scrollTo(0,0);
@@ -225,7 +284,8 @@ function renderRoutes(){
   $('#routeList').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{state.routes=state.routes.filter(r=>r.id!==b.dataset.del);save();renderRoutes()});
 }
 
-function applyZoom(v){zoom=Math.max(.5,Math.min(2,Number(v)||1));board.style.zoom=zoom;$('#zoomRange').value=Math.round(zoom*100)}
+function smallMapZoom(){return matchMedia('(max-width:620px)').matches ? Math.max(.2,(viewport.clientWidth-16)/1536) : .6}
+function applyZoom(v){zoom=Math.max(.2,Math.min(2,Number(v)||1));board.style.zoom=zoom;$('#zoomRange').value=Math.round(zoom*100)}
 $('#zoomRange').oninput=e=>applyZoom(Number(e.target.value)/100);
 function syncState(){
   if(activePlan)window.publishPlanDrawings?.(activePlan.id,Object.fromEntries(
@@ -240,7 +300,7 @@ $('#roomBtn').onclick=async()=>{
   catch{prompt('このリンクを参加者に送ってください',invite.href)}
   if(!roomId)location.assign(invite.href);
 };
-applyZoom(1);
+applyZoom(matchMedia('(max-width:620px)').matches ? smallMapZoom() : 1);
 
 function normalizeState(){
   const maps=Array.isArray(state.maps)?state.maps:[];
@@ -318,11 +378,13 @@ $('#iwaoInnerBtn').onclick=()=>openIwaoMap('iwao-inner');
 $('#mapSelect').onchange=e=>switchMap(e.target.value);
 $('#addMapBtn').onclick=()=>$('#addMapFile').click();
 $('#addMapFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const name=prompt('地図名',f.name.replace(/\.[^.]+$/,''))||f.name;const src=URL.createObjectURL(f),id=uid();state.maps.push({id,name,src});switchMap(id,false)};
-$('#overviewBtn').onclick=()=>{switchMap('kyushu');applyZoom(.6)};
+$('#overviewBtn').onclick=()=>{switchMap('kyushu');applyZoom(smallMapZoom())};
 $('#detailBtn').onclick=()=>{switchMap('iwao-detail');applyZoom(1)};
 
 document.querySelectorAll('[data-tool]').forEach(button=>button.onclick=()=>{
   tool=button.dataset.tool;
+  board.classList.toggle('pan',tool==='pan');
+  $('#mapMenu').open=false;
   document.querySelectorAll('[data-tool]').forEach(item=>{
     item.classList.toggle('active',item===button);
     item.setAttribute('aria-pressed',String(item===button));
@@ -334,7 +396,7 @@ preview.setAttribute('stroke-width','5');
 preview.setAttribute('stroke-linecap','round');
 board.addEventListener('pointerdown',e=>{
   if(e.button!==0||e.target.closest('.note,.map-marker')||window.pickDiscussionPoint?.(e))return;
-  if(drag)return;
+  if(drag||tool==='pan')return;
   const p=getPoint(e);
   if(tool==='note'){
     state.notes.push({id:uid(),...drawingContext(),x:p.x,y:p.y,text:'作戦メモ'});
@@ -371,7 +433,7 @@ board.addEventListener('pointercancel',e=>{
 $('#mapFile').onchange=e=>{const f=e.target.files[0];if(f)showMap(URL.createObjectURL(f))};
 $('#startAt').onchange=()=>{state.startAt=$('#startAt').value;save();renderRoutes()};
 $('#addRouteBtn').onclick=()=>{state.routes.push({id:uid(),name:$('#routeName').value,hours:Number($('#routeHours').value||0),owner:$('#routeOwner').value});$('#routeName').value='';$('#routeOwner').value='';save();renderRoutes();syncState()};
-$('#undoBtn').onclick=()=>{const annotations={arrow:state.arrows,pen:state.strokes,note:state.notes}[tool];const index=annotations.findLastIndex(drawingBelongsHere);if(index<0)return;annotations.splice(index,1);save();render();syncState()};
+$('#undoBtn').onclick=()=>{const annotations={arrow:state.arrows,pen:state.strokes,note:state.notes}[tool];if(!annotations)return;const index=annotations.findLastIndex(drawingBelongsHere);if(index<0)return;annotations.splice(index,1);save();render();syncState()};
 $('#clearBtn').onclick=()=>{
   if(!confirm('このタブに自分で描いた矢印・手書き・メモを一括消去しますか？'))return;
   for(const key of drawingKeys)state[key]=state[key].filter(item=>!drawingBelongsHere(item));
@@ -390,6 +452,6 @@ render();
 renderIwaoRoutes();
 if(roomId){$('#roomBtn').textContent='作戦ルームの招待リンクをコピー'}
 </script>
-<script src="strategy-discussion.js?v=5"></script>
+<script src="strategy-discussion.js?v=6"></script>
 </body>
 </html>

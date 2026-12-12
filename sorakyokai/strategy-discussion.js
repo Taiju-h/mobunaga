@@ -6,6 +6,12 @@ if (roomId) {
   const profileForm = $('#profileForm');
   const pieceForm = $('#pieceForm');
   const chatLog = $('#chatLog');
+  const chatNotice = $('#chatNotice');
+  const menuRow = $('#menuRow');
+  const chatOpen = $('#chatOpen');
+  const unreadTabs = new Set();
+  let chatMode = 'closed';
+  let latestNotice = null;
   const status = $('#roomStatus');
   const endpoint = '../api/strategy-discussion.php?room=' + roomId;
   const roomStoragePrefix = 'strategy-discussion:';
@@ -126,6 +132,44 @@ if (roomId) {
     }
   }
 
+  function displayNotice(message) {
+    latestNotice = message;
+    menuRow.hidden = Boolean(message);
+    chatNotice.hidden = !message;
+    if (message) chatNotice.textContent = message.name + '　' + message.text.replace(/\s+/g, ' ');
+  }
+
+  function setChatMode(mode) {
+    chatMode = mode;
+    panel.hidden = mode === 'closed';
+    panel.classList.toggle('expanded', mode === 'expanded');
+    chatOpen.setAttribute('aria-expanded', String(mode !== 'closed'));
+    $('#chatExpand').setAttribute('aria-pressed', String(mode === 'expanded'));
+    $('#chatExpand').textContent = mode === 'expanded' ? '小さくする' : '大きくする';
+    if (mode !== 'closed') {
+      displayNotice(null);
+      $('#mapMenu').open = false;
+      renderChat();
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+  }
+
+  chatOpen.onclick = () => setChatMode(chatMode === 'closed' ? 'compact' : 'closed');
+  $('#chatExpand').onclick = () => setChatMode(chatMode === 'expanded' ? 'compact' : 'expanded');
+  $('#chatClose').onclick = () => { setChatMode('closed'); chatOpen.focus(); };
+  chatNotice.onclick = () => {
+    const message = latestNotice;
+    if (!message) return;
+    if (message.mapId) openPoint(message, null);
+    else {
+      point = null;
+      selectedAuthor = null;
+      setChatMode('compact');
+      renderMarkers();
+    }
+    $('#chatText').focus({preventScroll:true});
+  };
+
   function renderChat() {
     const previousScroll = chatLog.scrollTop;
     const atBottom = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 40;
@@ -133,7 +177,9 @@ if (roomId) {
       (!selectedAuthor || message.author === selectedAuthor)) : data.messages;
     $('#chatScope').textContent = point ? '地点チャット' + (selectedAuthor ? ' ・ ' + (messages.at(-1)?.name || '') : '') : '全体チャット';
     chatLog.replaceChildren();
-    for (const message of messages) {
+    $('#allChat').hidden = !point;
+    const visible = chatMode === 'compact' ? messages.slice(-4) : messages;
+    for (const message of visible) {
       const article = document.createElement('article');
       const author = document.createElement('strong');
       author.append(avatarNode(message.icon), document.createTextNode(message.name));
@@ -175,7 +221,7 @@ if (roomId) {
     savePreferences();
     renderChat();
     renderMarkers();
-    panel.scrollIntoView({ block: 'nearest' });
+    if (chatMode === 'closed') setChatMode('compact');
   }
 
   async function request(change) {
@@ -188,7 +234,9 @@ if (roomId) {
       if (!selectionMode) status.textContent = '';
       if (result.revision > data.revision) {
         const priorDrawings = JSON.stringify(window.getPlanDrawings(activePlan?.id));
-        data = {...result, plans:result.plans || [], drawings:result.drawings || []};
+        const next = {...result, plans:result.plans || [], drawings:result.drawings || []};
+        if (joined && data.revision >= 0) noteUpdates(next, change);
+        data = next;
         renderPlanTabs();
         renderChat();
         renderMarkers();
@@ -204,6 +252,7 @@ if (roomId) {
 
   function editPiece(piece) {
     currentPiece = piece;
+    if (chatMode === 'closed') setChatMode('compact');
     pieceForm.hidden = false;
     $('#pieceLabel').value = piece.label || '';
     $('#pieceCount').value = piece.count ?? '';
@@ -216,7 +265,11 @@ if (roomId) {
   function choosePoint(mode, hint) {
     selectionMode = mode;
     status.textContent = hint;
+    $('#mapMenu').open = false;
+    if (chatMode === 'expanded') setChatMode('compact');
     viewport.scrollIntoView({ block: 'nearest' });
+    viewport.setAttribute('aria-label', hint);
+    $('#planStatus').textContent = hint;
   }
 
   window.pickDiscussionPoint = event => {
@@ -227,6 +280,7 @@ if (roomId) {
     }
     const location = { ...getPoint(event), mapId: displayedMapId() };
     if (selectionMode === 'chat') {
+      if (chatMode === 'closed') setChatMode('compact');
       openPoint(location, null);
       $('#chatText').focus();
     } else if (selectionMode === 'move') {
@@ -237,6 +291,7 @@ if (roomId) {
     }
     selectionMode = null;
     status.textContent = '';
+    $('#planStatus').textContent = '';
     return true;
   };
   window.renderDiscussion = renderMarkers;
@@ -360,28 +415,60 @@ if (roomId) {
     renderMarkers();
     if (entering) {
       document.body.classList.remove('join-pending');
-      panel.hidden = false;
+      document.body.classList.add('in-room');
+      chatOpen.hidden = false;
+      controls.hidden = false;
+      $('#roomMenuActions').hidden = false;
       $('#routeDetails').open = false;
+      $('#mapMenu').querySelector('.menu-panel').append($('#routeDetails'));
       $('#planBar').hidden = false;
       renderPlanTabs();
       pollDiscussion();
-      $('#chatText').focus({preventScroll:true});
+      chatOpen.focus({preventScroll:true});
     }
   };
   joinDialog.addEventListener('cancel', event => {
     if (!joined) event.preventDefault();
   });
   $('#joinCancel').onclick = () => joinDialog.close();
+  function noteUpdates(next, change) {
+    const current = activePlan?.id || '';
+    const planIds = new Set(next.plans.map(plan => plan.id));
+    const mark = (mapId, includeCurrent = false) => {
+      const id = planIds.has(mapId) ? mapId : '';
+      if (id !== current || includeCurrent) unreadTabs.add(id);
+    };
+    const oldMessages = new Set(data.messages.map(message => message.id));
+    const newMessages = next.messages.filter(message => !oldMessages.has(message.id) && message.author !== profile?.author);
+    for (const message of newMessages) {
+      if (message.mapId || message.planId) mark(message.planId || message.mapId);
+    }
+    if (newMessages.length && chatMode === 'closed') displayNotice(newMessages.at(-1));
+
+    const previousPieces = new Map(data.pieces.map(piece => [piece.id, JSON.stringify(piece)]));
+    for (const piece of next.pieces) {
+      if (piece.id !== change?.id && previousPieces.get(piece.id) !== JSON.stringify(piece)) mark(piece.mapId);
+    }
+    const previousDrawings = new Map(data.drawings.map(layer => [layer.planId + '/' + layer.author, JSON.stringify(layer)]));
+    for (const layer of next.drawings) {
+      if (layer.author !== layerId && previousDrawings.get(layer.planId + '/' + layer.author) !== JSON.stringify(layer)) mark(layer.planId, true);
+    }
+  }
+
   function renderPlanTabs() {
     const tabs = [{id:'', name:'基本地図'}, ...data.plans];
+    const scrollLeft = planTabs.scrollLeft;
     planTabs.replaceChildren(...tabs.map(plan => {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = plan.name;
+      button.classList.toggle('unread', unreadTabs.has(plan.id));
+      if (unreadTabs.has(plan.id)) button.setAttribute('aria-label', plan.name + '・新着あり');
       button.setAttribute('aria-pressed', String((activePlan?.id || '') === plan.id));
       button.onclick = () => selectPlan(plan.id);
       return button;
     }));
+    planTabs.scrollLeft = scrollLeft;
     $('#showPlan').hidden = !activePlan;
   }
 
@@ -392,6 +479,7 @@ if (roomId) {
       point = null;
       selectedAuthor = null;
     }
+    unreadTabs.delete(id);
     openPlan(plan);
     renderPlanTabs();
     renderChat();
