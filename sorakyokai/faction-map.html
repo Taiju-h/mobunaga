@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>陣営分布マップ｜空の境界線</title>
+<style>
+:root{color-scheme:dark;--ink:#eef3f7;--muted:#b0bfcb;--line:#35485a;--bg:#101923;--card:#192635;--accent:#f4c987}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}main{max-width:1480px;margin:auto;padding:16px}h1{margin:.3em 0;font-size:clamp(22px,4vw,30px)}h2{font-size:1rem;margin:0 0 .5rem}p{margin:.4em 0 .8em}a{color:var(--accent)}button,input,select,textarea{font:inherit;color:inherit}button,input,select,textarea{border:1px solid var(--line);border-radius:7px;background:var(--bg);padding:7px 9px}button{cursor:pointer;min-height:40px}button.primary{background:var(--accent);color:#222;font-weight:700}button:disabled{opacity:.55;cursor:default}.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;align-items:start}.card{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:12px;margin-bottom:10px}.map{position:relative;border-radius:8px;overflow:hidden;background:#203445}.map img{display:block;width:100%;height:auto}.map.placing{cursor:crosshair}.pins{position:absolute;inset:0;pointer-events:none}.pin{pointer-events:auto;position:absolute;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;width:30px;height:30px;min-height:0;padding:0;background:var(--pin-color);color:#111;font-weight:800;box-shadow:0 0 0 2px #121a23}.pin[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:3px}.pending{position:absolute;transform:translate(-50%,-50%);color:white;text-shadow:0 1px 4px #000;font-size:26px}.muted,small{color:var(--muted)}label{display:grid;gap:3px;margin-bottom:8px}label select,label input,label textarea{width:100%;min-width:0}.stats{overflow:auto}table{border-collapse:collapse;width:100%;font-size:.86rem}th,td{padding:5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}ul{margin:0;padding-left:20px;overflow-wrap:anywhere}li{margin:4px 0}summary{cursor:pointer}.locations{display:flex;gap:5px;flex-wrap:wrap}.locations button[aria-pressed=true]{border-color:var(--accent)}[hidden]{display:none!important}@media(max-width:850px){.layout{grid-template-columns:1fr}.pin{width:26px;height:26px}}
+</style>
+<script src="faction-map.js?v=1" defer></script>
+</head>
+<body><main>
+<a href="strategy-map.html">← 作戦マップ</a>
+<h1>陣営分布マップ</h1>
+<div class="toolbar">
+  <button id="place" class="primary" aria-pressed="false">地点を追加</button>
+  <button id="share">作戦会議用リンクをコピー</button>
+  <label>表示する陣営<select id="filter"><option value="">全陣営</option></select></label>
+</div>
+<p id="message" class="muted" role="status">地点を追加して、陣営・抑え具合・根拠を記録できます。</p>
+<div class="layout">
+<div>
+<div class="map" id="map"><img src="maps/kyushu.webp" width="1536" height="960" alt="九州全体のゲーム内地図"><div id="pins" class="pins"></div></div>
+<section class="card stats">
+<h2>陣営別の状況</h2>
+<table><thead><tr><th scope="col">陣営</th><th scope="col">地点数</th><th scope="col">抑えた</th><th scope="col">一部</th><th scope="col">未抑制</th><th scope="col">意見割れ</th><th scope="col">不明</th></tr></thead><tbody id="stats"></tbody></table>
+<p class="muted">登録地点だけを集計します。見解が異なる地点は「意見割れ」に数えます。</p>
+</section>
+</div>
+<aside>
+<section class="card">
+<h2>登録地点</h2>
+<div id="locations" class="locations"></div>
+</section>
+<section class="card" id="editor" hidden>
+<h2 id="point-title">地点</h2>
+<form id="point-form">
+<label>地点名<input name="name" required maxlength="45" placeholder="例　西原関所"></label>
+<label>確認した敵陣営<select name="faction" required></select></label>
+<button type="submit">地点を保存</button>
+</form>
+</section>
+<section class="card" id="assessment" hidden>
+<h2>評価と根拠</h2>
+<ul id="votes"></ul>
+<form id="vote-form">
+<label>記録者<input name="observer" required maxlength="30"></label>
+<label>抑え具合<select name="status" required>
+<option value="unknown">未確認</option><option value="held">抑えた</option><option value="partial">一部を抑えた</option><option value="open">抑えられていない</option>
+</select></label>
+<label>根拠・確認時点<textarea name="evidence" maxlength="180" rows="2" placeholder="例　22:10 関所は維持。東側の敵部隊は未確認"></textarea></label>
+<button class="primary" type="submit">評価を保存</button>
+<button id="remove" type="button">地点を削除</button>
+</form>
+</section>
+</aside>
+</div>
+</main></body></html>
