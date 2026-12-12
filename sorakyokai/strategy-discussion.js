@@ -443,8 +443,8 @@ if (roomId) {
       $('#planBar').hidden = false;
       renderPlanTabs();
       pollDiscussion();
-      if (mobileChat.matches) setChatMode('compact');
-      else chatOpen.focus({preventScroll:true});
+      setChatMode('compact');
+      chatOpen.focus({preventScroll:true});
     }
   };
   joinDialog.addEventListener('cancel', event => {
