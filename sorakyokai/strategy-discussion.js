@@ -237,6 +237,13 @@ if (roomId) {
       if (!response.ok) throw new Error('武将一覧を取得できません');
       return (await response.json()).generals;
     }));
+    const localLandGenerals = [
+      ['anayamanobukimi', '穴山信君', 'あなやまのぶきみ'],
+      ['inabashigemichi', '稲葉重通', 'いなばしげみち'],
+      ['odanobukiyo', '織田信清', 'おだのぶきよ'],
+      ['onoharufusa', '大野治房', 'おおのはるふさ'],
+      ['shishidotakaie', '宍戸隆家', 'ししどたかいえ'],
+    ];
     const roster = new Map();
     for (const result of results) {
       if (result.status !== 'fulfilled' || !Array.isArray(result.value)) continue;
@@ -251,6 +258,9 @@ if (roomId) {
     if (!roster.size) {
       avatarSelection.textContent = '武将一覧を読み込めません。ページを再読み込みしてください。';
       return;
+    }
+    for (const [id, name, kana] of localLandGenerals) {
+      if (!roster.has(id)) roster.set(id, {name, kana, src:'../assets/portraits/' + id + '.webp'});
     }
     for (const [id, row] of [...roster].sort(([, a], [, b]) => (a.kana || a.name).localeCompare(b.kana || b.name, 'ja'))) {
       avatars.set(id, row);
