@@ -290,12 +290,13 @@ async function pollRoom(){
   finally{setTimeout(pollRoom,1000)}
 }
 $('#roomBtn').onclick=async()=>{
-  const url=new URL(location.href);
-  url.hash='';
-  if(!roomId)url.searchParams.set('room',crypto.randomUUID().replaceAll('-',''));
-  try{await navigator.clipboard.writeText(url);alert('作戦ルームの招待リンクをコピーしました')}
-  catch{prompt('このリンクを参加者に送ってください',url)}
-  if(!roomId)location.assign(url);
+  const id=roomId || crypto.randomUUID().replaceAll('-','');
+  const bytes=id.match(/../g).map(pair=>String.fromCharCode(parseInt(pair,16))).join('');
+  const code=btoa(bytes).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  const invite=new URL('r.php?'+code,location.href);
+  try{await navigator.clipboard.writeText(invite.href);alert('作戦ルームの招待リンクをコピーしました')}
+  catch{prompt('このリンクを参加者に送ってください',invite.href)}
+  if(!roomId)location.assign(invite.href);
 };
 applyZoom(1);
 
