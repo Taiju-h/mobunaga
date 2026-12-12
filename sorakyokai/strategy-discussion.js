@@ -17,6 +17,19 @@ if (roomId) {
   const endpoint = '../api/strategy-discussion.php?room=' + roomId;
   const roomStoragePrefix = 'strategy-discussion:';
   const storageKey = roomStoragePrefix + roomId;
+  const deleteStorageKey = 'strategy-message-keys:' + roomId;
+  let deleteKeys = {};
+  try { deleteKeys = JSON.parse(localStorage.getItem(deleteStorageKey)) || {}; } catch {}
+  function saveDeleteKeys() {
+    try { localStorage.setItem(deleteStorageKey, JSON.stringify(deleteKeys)); } catch {}
+  }
+  async function sendMessage(fields) {
+    const id = crypto.randomUUID();
+    const deleteKey = (crypto.randomUUID() + crypto.randomUUID()).replaceAll('-', '');
+    deleteKeys[id] = deleteKey;
+    saveDeleteKeys();
+    return request({action:'message', id, ...profile, ...fields, deleteKey});
+  }
   const sharedProfileKey = 'shinsen-strategy-profile-v1';
   const avatars = new Map();
   const legacyIcons = new Set(['⛩️', '🐦‍⬛', '🐯', '🦊', '🌙', '⚑']);
@@ -200,6 +213,23 @@ if (roomId) {
         button.textContent = '地図の地点を表示';
         button.onclick = () => openPoint(message, null);
         article.append(button);
+      }
+      const key = deleteKeys[message.id];
+      if (message.author === profile?.author && /^[a-f0-9]{64}$/.test(key || '')) {
+        const retract = document.createElement('button');
+        retract.type = 'button';
+        retract.textContent = '取り消す';
+        retract.onclick = async () => {
+          if (!confirm('この投稿を取り消しますか？')) return;
+          retract.disabled = true;
+          if (await request({action:'retract', id:message.id, deleteKey:key})) {
+            delete deleteKeys[message.id];
+            saveDeleteKeys();
+          } else {
+            retract.disabled = false;
+          }
+        };
+        article.append(retract);
       }
       chatLog.append(article);
     }
@@ -558,8 +588,7 @@ if (roomId) {
     const button = event.currentTarget;
     button.disabled = true;
     const plan = activePlan;
-    const success = await request({action:'message', id:crypto.randomUUID(), ...profile,
-      planId:plan.id, text:'「'+plan.name+'」の地図を見てください。'});
+    const success = await sendMessage({planId:plan.id, text:'「'+plan.name+'」の地図を見てください。'});
     if (success) {
       point = null;
       selectedAuthor = null;
@@ -605,7 +634,7 @@ if (roomId) {
     const submit = event.submitter;
     submit.disabled = true;
     const location = point ? { ...point, x: Number(point.x), y: Number(point.y) } : {};
-    if (await request({ action: 'message', id: crypto.randomUUID(), ...profile, ...location, text: message })) {
+    if (await sendMessage({ ...location, text: message })) {
       if (input.value === draft) input.value = '';
       if (point && selectedAuthor) openPoint(point, null);
       chatLog.scrollTop = chatLog.scrollHeight;

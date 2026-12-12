@@ -5,6 +5,10 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 function reply(int $status, array $data): never {
+    if ($status === 200 && defined('STRATEGY_ADMIN_RETURN')) {
+        header('Location: ' . STRATEGY_ADMIN_RETURN, true, 303);
+        exit;
+    }
     http_response_code($status);
     echo json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
     exit;
@@ -30,15 +34,17 @@ if (!is_dir($directory) && !@mkdir($directory, 0700) && !is_dir($directory)) {
 }
 
 if ($method === 'POST') {
-    if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) {
+    $fromAdmin = defined('STRATEGY_ADMIN_RETURN');
+    if (!$fromAdmin && !str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) {
         reply(415, ['error' => 'JSON required']);
     }
     $raw = file_get_contents('php://input', false, null, 0, 65537);
-    $input = is_string($raw) && strlen($raw) <= 65536 ? json_decode($raw, true, 8) : null;
+    $input = $fromAdmin ? ['action' => 'retract', 'id' => $_POST['message_id'] ?? ''] :
+        (is_string($raw) && strlen($raw) <= 65536 ? json_decode($raw, true, 8) : null);
     $id = $input['id'] ?? '';
     $action = $input['action'] ?? '';
     if (!is_string($id) || !preg_match('/\A[a-f0-9-]{36}\z/', $id) ||
-        !in_array($action, ['message', 'piece', 'remove', 'plan', 'drawing'], true)) {
+        !in_array($action, ['message', 'piece', 'remove', 'plan', 'drawing', 'retract'], true)) {
         reply(400, ['error' => '入力を確認してください']);
     }
     $item = ['id' => $id];
@@ -106,7 +112,14 @@ if ($method === 'POST') {
         }
         $item += ['mapId' => $map, 'x' => round($x, 2), 'y' => round($y, 2)];
     }
+    $deleteKey = $input['deleteKey'] ?? null;
+    if (($action === 'retract' && !$fromAdmin) || $deleteKey !== null) {
+        if (!is_string($deleteKey) || !preg_match('/\A[a-f0-9]{64}\z/', $deleteKey)) {
+            reply(400, ['error' => '取り消し情報を確認できません']);
+        }
+    }
     if ($action === 'message') {
+        if ($deleteKey !== null) $item['deleteHash'] = hash('sha256', $deleteKey);
         foreach (['name' => 80, 'text' => 2000, 'author' => 36] as $key => $limit) {
             $value = $input[$key] ?? null;
             if (!is_string($value) || trim($value) === '' || strlen($value) > $limit) {
@@ -153,7 +166,15 @@ if ($method === 'POST') {
     if ($planId !== null && !in_array($planId, array_column($data['plans'], 'id'), true)) {
         reply(404, ['error' => '作戦案がありません']);
     }
-    if ($action === 'plan') {
+    if ($action === 'retract') {
+        $index = array_search($id, array_column($data['messages'], 'id'), true);
+        if ($index === false) reply(404, ['error' => '投稿が見つかりません']);
+        $deleteHash = $data['messages'][$index]['deleteHash'] ?? null;
+        if (!$fromAdmin && (!is_string($deleteHash) || !hash_equals($deleteHash, hash('sha256', $deleteKey)))) {
+            reply(403, ['error' => 'この投稿は取り消せません']);
+        }
+        $data['messages'][$index]['retracted'] = true;
+    } elseif ($action === 'plan') {
         if (!in_array($id, array_column($data['plans'], 'id'), true)) {
             if (count($data['plans']) >= 30) reply(409, ['error' => '作戦案は30件までです']);
             $data['plans'][] = $item;
@@ -202,4 +223,7 @@ fclose($lock);
 if ($method === 'GET' && ($_GET['since'] ?? null) === (string) $data['revision']) {
     reply(200, ['revision' => $data['revision']]);
 }
+$data['messages'] = array_values(array_filter($data['messages'], static fn(array $message): bool => empty($message['retracted'])));
+foreach ($data['messages'] as &$message) unset($message['deleteHash']);
+unset($message);
 reply(200, $data);
