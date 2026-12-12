@@ -141,7 +141,7 @@ if ($method === 'POST') {
         $condition = $input['condition'] ?? '';
         $count = $input['count'] ?? null;
         if (!is_string($label) || strlen($label) > 100 ||
-            !in_array($side, ['ally', 'enemy'], true) ||
+            !in_array($side, ['ally', 'enemy', 'friendly'], true) ||
             !in_array($condition, ['未評価', '優勢', '均衡', '劣勢'], true) ||
             !is_int($count) || $count < 0 || $count > 999999) {
             reply(400, ['error' => '部隊の入力を確認してください']);
