@@ -1,6 +1,8 @@
 if (roomId) {
   const panel = $('#discussion');
   const controls = $('#roomControls');
+  const joinDialog = $('#joinDialog');
+  let joined = false;
   const profileForm = $('#profileForm');
   const pieceForm = $('#pieceForm');
   const chatLog = $('#chatLog');
@@ -23,8 +25,7 @@ if (roomId) {
   }
 
   function displayProfile() {
-    profileForm.hidden = Boolean(profile);
-    controls.hidden = !profile;
+    controls.hidden = !joined;
     if (profile) {
       $('#chatName').value = profile.name;
       $('#chatIcon').value = profile.icon;
@@ -159,7 +160,7 @@ if (roomId) {
   }
 
   window.pickDiscussionPoint = event => {
-    if (!selectionMode || !profile) return false;
+    if (!joined || !selectionMode || !profile) return false;
     if (!builtInMaps.some(map => map.id === displayedMapId())) {
       status.textContent = '共有には地図ライブラリの地図を使用してください。';
       return true;
@@ -187,10 +188,32 @@ if (roomId) {
     if (!name) return;
     profile = { name, icon: $('#chatIcon').value, author: profile?.author || crypto.randomUUID() };
     savePreferences();
+    const entering = !joined;
+    joined = true;
+    joinDialog.close();
     displayProfile();
     renderMarkers();
+    if (entering) {
+      document.body.classList.remove('join-pending');
+      panel.hidden = false;
+      $('#routeDetails').open = false;
+      pollRoom();
+      pollDiscussion();
+      $('#chatText').focus({preventScroll:true});
+    }
   };
-  $('#profileEdit').onclick = () => { profileForm.hidden = false; $('#chatName').focus(); };
+  joinDialog.addEventListener('cancel', event => {
+    if (!joined) event.preventDefault();
+  });
+  $('#joinCancel').onclick = () => joinDialog.close();
+  $('#profileEdit').onclick = () => {
+    displayProfile();
+    $('#joinTitle').textContent = '名前・アイコン';
+    $('#joinSubmit').textContent = '保存';
+    $('#joinCancel').hidden = false;
+    joinDialog.showModal();
+    $('#chatName').focus();
+  };
   $('#pinChat').onclick = () => choosePoint('chat', '発言を置く地点を地図上で選んでください。');
   $('#addPiece').onclick = () => choosePoint('piece', '部隊を置く地点を地図上で選んでください。');
   $('#movePiece').onclick = () => choosePoint('move', '移動先を地図上で選び、保存してください。');
@@ -225,14 +248,13 @@ if (roomId) {
     submit.disabled = false;
   };
 
-  panel.hidden = false;
-  $('#routeDetails').open = false;
   displayProfile();
+  joinDialog.showModal();
+  $('#chatName').focus();
   const header = document.querySelector('header');
   new ResizeObserver(() => document.body.style.setProperty('--header-height', header.offsetHeight + 'px')).observe(header);
   async function pollDiscussion() {
     await request();
     setTimeout(pollDiscussion, 1000);
   }
-  pollDiscussion();
 }

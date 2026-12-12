@@ -22,9 +22,29 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
 [hidden]{display:none!important}
 .room-panel{position:sticky;top:12px}.room-panel form{margin:8px 0}.chat-log{height:min(45vh,420px);overflow:auto;padding:6px;background:#0e1620;border-radius:8px;overflow-wrap:anywhere}.chat-log article{padding:7px;border-bottom:1px solid var(--line);white-space:pre-wrap}.chat-log button,.map-marker{color:var(--ink);background:#192b3d;border:1px solid var(--line);border-radius:7px;cursor:pointer}.chat-log button{display:block;margin-top:4px}.room-tools{margin:8px 0}.map-marker{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;white-space:nowrap}.map-marker.piece{border:0;background:#174987;padding:5px 8px 2px;clip-path:polygon(0 30%,30% 30%,30% 0,70% 0,70% 30%,100% 30%,100% 100%,0 100%);min-width:44px;min-height:30px}.map-marker.enemy{background:#9e353b}.map-marker.thread{font-size:11px;padding:2px 4px;transform:translate(8px,-110%)}.map-marker.selected{outline:2px solid var(--gold);z-index:2;font-size:16px}.map-marker.unread{border-color:var(--gold)}#roomMarkers{pointer-events:none}#roomStatus{min-height:1em}
 @media(min-width:901px){body:has(.room-panel:not([hidden])) .layout{height:calc(100dvh - var(--header-height, 76px));min-height:0}body:has(.room-panel:not([hidden])) .side{overflow:auto}.room-panel{position:static}}
+.join-pending>header,.join-pending>.layout{visibility:hidden}
+.join-dialog{width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:clamp(20px,6vw,32px);border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);box-shadow:0 18px 60px #0008}
+.join-dialog::backdrop{background:#0f1720d9}
+.join-dialog h2{margin:0 0 16px;text-align:center;font-size:24px}
+.join-dialog .actions{margin-top:18px}
+.join-dialog #joinSubmit{width:100%;min-height:52px;font-size:18px;font-weight:800;background:var(--gold);color:#20190e}
+.join-dialog #chatName,.join-dialog #chatIcon{min-height:44px;font-size:16px}
 </style>
 </head>
 <body>
+<script>
+if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || '')) {
+  document.body.classList.add('join-pending');
+}
+</script>
+<dialog id="joinDialog" class="join-dialog" aria-labelledby="joinTitle">
+  <h2 id="joinTitle">作戦ルームに参加</h2>
+      <form id="profileForm" class="field">
+        <label>表示名<input id="chatName" maxlength="24" required autocomplete="nickname"></label>
+        <label>アイコン<select id="chatIcon"></select></label>
+        <div class="actions"><button id="joinSubmit" type="submit">参加する</button><button id="joinCancel" type="button" hidden>キャンセル</button></div>
+      </form>
+</dialog>
 <header>
   <h1>真戦 作戦マップ</h1>
   <div class="toolbar">
@@ -58,11 +78,7 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
   <aside class="side">
     <section id="discussion" class="room-panel" hidden>
       <h2>作戦チャット</h2>
-      <form id="profileForm" class="field">
-        <label>表示名<input id="chatName" maxlength="24" required autocomplete="nickname"></label>
-        <label>アイコン<select id="chatIcon"></select></label>
-        <div class="actions"><button>参加する</button></div>
-      </form>
+
       <div id="roomControls" hidden>
         <div class="actions room-tools">
           <button id="profileEdit" type="button">名前・アイコン</button>
@@ -421,8 +437,8 @@ $('#startAt').value=state.startAt||'';
 renderMaps();
 render();
 renderIwaoRoutes();
-if(roomId){$('#roomBtn').textContent='作戦ルームの招待リンクをコピー';pollRoom()}
+if(roomId){$('#roomBtn').textContent='作戦ルームの招待リンクをコピー'}
 </script>
-<script src="strategy-discussion.js?v=1"></script>
+<script src="strategy-discussion.js?v=2"></script>
 </body>
 </html>
