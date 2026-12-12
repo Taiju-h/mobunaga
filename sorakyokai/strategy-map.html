@@ -96,6 +96,15 @@ body.in-room .side{display:contents}
 .map-toolbox button{display:grid;place-items:center;width:42px;height:42px;padding:0;border:1px solid var(--line);border-radius:8px;background:#111b26ed;color:var(--ink);font-size:21px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px #0007;touch-action:manipulation}
 .map-toolbox button.active{border-color:var(--gold);color:var(--gold);background:#343122}
 .map-toolbox button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media(min-width:851px){
+  body.in-room .layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,29vw,430px)}
+  body.in-room #chatOpen,body.in-room #chatClose,body.in-room #chatExpand{display:none}
+  #discussion,#discussion.expanded{position:relative;inset:auto;width:100%;height:100%;min-height:0;max-height:none;overflow:hidden;display:flex;flex-direction:column;border-radius:0;box-shadow:none}
+  #roomControls{display:flex;flex:1;min-height:0;flex-direction:column;overflow:auto}
+  #discussion #chatLog,#discussion.expanded #chatLog{flex:1 0 70px;height:auto;min-height:70px;overflow:auto;overscroll-behavior:contain}
+  #discussion #chatLog article{display:block;height:auto;white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible;padding:6px}
+  #discussion #chatLog article button{margin-top:4px}
+}
 </style>
 </head>
 <body>
@@ -557,6 +566,6 @@ render();
 renderIwaoRoutes();
 if(roomId){$('#roomBtn').textContent='作戦ルームの招待リンクをコピー'}
 </script>
-<script src="strategy-discussion.js?v=12"></script>
+<script src="strategy-discussion.js?v=13"></script>
 </body>
 </html>
