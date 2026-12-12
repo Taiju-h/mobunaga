@@ -275,6 +275,7 @@ if (roomId) {
     $('#planStatus').textContent = hint;
   }
 
+  window.isPickingDiscussionPoint = () => Boolean(selectionMode && profile);
   window.pickDiscussionPoint = event => {
     if (!joined || !selectionMode || !profile) return false;
     if (!builtInMaps.some(map => map.id === displayedBaseMapId())) {
