@@ -279,7 +279,7 @@ function render(){
     key, state[key].filter(drawingBelongsHere).concat((shared[key]||[]).map(item=>({...item,shared:true})))
   ]));
   svg.innerHTML='<defs><marker id="ah" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#ef6461"/></marker></defs>'+shown.arrows.map(a=>'<line x1="'+Number(a.x1)+'" y1="'+Number(a.y1)+'" x2="'+Number(a.x2)+'" y2="'+Number(a.y2)+'" stroke="#ef6461" stroke-width="5" marker-end="url(#ah)" stroke-linecap="round"/>').join('')+shown.strokes.map(s=>'<polyline points="'+s.points.map(p=>Number(p.x)+','+Number(p.y)).join(' ')+'" fill="none" stroke="#5ba7ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>').join('');
-  notesEl.innerHTML=shown.notes.map(n=>'<div class="note" data-id="'+esc(n.id)+'" data-shared="'+(n.shared?'yes':'no')+'" style="left:'+(n.x/1200*100)+'%;top:'+(n.y/800*100)+'%"><textarea>'+esc(n.text)+'</textarea></div>').join('');
+  notesEl.innerHTML=shown.notes.map(n=>'<div class="note" data-id="'+esc(n.id)+'" data-shared="'+(n.shared?'yes':'no')+'" style="left:'+(n.x/1200*100)+'%;top:'+(n.y/800*100)+'%"><textarea aria-label="地図のメモ" placeholder="メモを入力">'+esc(n.text)+'</textarea></div>').join('');
   notesEl.querySelectorAll('.note').forEach(el=>{
     const id=el.dataset.id,ta=el.querySelector('textarea');
     if(el.dataset.shared==='yes'){ta.readOnly=true;return}
@@ -416,11 +416,16 @@ const contacts=new Map();
 let touchGesture=null;
 
 function startBoardTouch(event){
-  if(drag || event.target.closest('.note,.map-marker'))return;
+  if((drag && contacts.size===0) || event.target.closest('.note,.map-marker'))return;
   contacts.set(event.pointerId,{x:event.clientX,y:event.clientY});
   board.setPointerCapture(event.pointerId);
-  if(contacts.size===1)touchGesture={kind:'tap',x:event.clientX,y:event.clientY};
+  if(contacts.size===1){
+    const drawing=(tool==='pen'||tool==='arrow')&&!window.isPickingDiscussionPoint?.();
+    touchGesture={kind:drawing?'draw':'tap',x:event.clientX,y:event.clientY};
+    if(drawing)startStroke(event,tool);
+  }
   if(contacts.size===2){
+    if(touchGesture?.kind==='draw'){drag=null;preview.remove()}
     const [a,b]=contacts.values(),rect=board.getBoundingClientRect();
     const centerX=(a.x+b.x)/2,centerY=(a.y+b.y)/2;
     touchGesture={kind:'pinch',distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),zoom,
@@ -433,6 +438,7 @@ function moveBoardTouch(event){
   if(!last || !touchGesture)return;
   const next={x:event.clientX,y:event.clientY};
   contacts.set(event.pointerId,next);
+  if(touchGesture.kind==='draw'){moveStroke(event);return}
   if(touchGesture.kind==='pinch' && contacts.size>=2){
     const [a,b]=contacts.values();
     const centerX=(a.x+b.x)/2,centerY=(a.y+b.y)/2;
@@ -455,53 +461,75 @@ function moveBoardTouch(event){
 
 function endBoardTouch(event){
   if(!contacts.has(event.pointerId))return;
-  const tapped=touchGesture?.kind==='tap' && event.type==='pointerup';
+  const released=event.type==='pointerup';
+  const tapped=touchGesture?.kind==='tap' && released;
+  if(touchGesture?.kind==='draw' && drag?.pointerId===event.pointerId){
+    if(released)finishStroke(event);
+    else{drag=null;preview.remove()}
+  }
   contacts.delete(event.pointerId);
   if(contacts.size===1 && touchGesture?.kind==='pinch')touchGesture={kind:'pan'};
   if(!contacts.size)touchGesture=null;
-  if(tapped)window.pickDiscussionPoint?.(event);
+  if(tapped && !window.pickDiscussionPoint?.(event) && tool==='note')addMapNote(event);
 }
 
 board.addEventListener('lostpointercapture',event=>{
   if(event.pointerType==='touch')endBoardTouch(event);
 });
+function addMapNote(event){
+  const {x,y}=getPoint(event);
+  const id=uid();
+  state.notes.push({id,...drawingContext(),x,y,text:''});
+  save();render();syncState();
+  notesEl.querySelector('[data-id="'+id+'"] textarea')?.focus({preventScroll:true});
+}
+function startStroke(event,drawingTool){
+  const point=getPoint(event);
+  drag={type:drawingTool,pointerId:event.pointerId,points:[point]};
+  preview.setAttribute('stroke',drawingTool==='arrow'?'#ef6461':'#5ba7ff');
+  preview.removeAttribute('points');
+  if(drawingTool==='arrow')preview.setAttribute('marker-end','url(#ah)');
+  else preview.removeAttribute('marker-end');
+  svg.append(preview);
+}
+function moveStroke(event){
+  if(drag?.pointerId!==event.pointerId)return;
+  const point=getPoint(event);
+  if(drag.type==='arrow')drag.points[1]=point;
+  else if(drag.points.length<1500)drag.points.push(point);
+  preview.setAttribute('points',drag.points.map(p=>p.x+','+p.y).join(' '));
+}
+function finishStroke(event){
+  if(drag?.pointerId!==event.pointerId)return;
+  const end=getPoint(event),start=drag.points[0],scope=drawingContext();
+  if(drag.type==='pen'){
+    if(drag.points.length===1 && start.x===end.x && start.y===end.y){
+      end.x+=end.x>=1200?-.1:.1;
+    }
+    state.strokes.push({id:uid(),...scope,points:[...drag.points,end]});
+  }else if(Math.hypot(start.x-end.x,start.y-end.y)>3){
+    state.arrows.push({...scope,x1:start.x,y1:start.y,x2:end.x,y2:end.y});
+  }
+  drag=null;
+  save();render();syncState();
+}
 board.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch'){startBoardTouch(e);return}
   if(e.button!==0||e.target.closest('.note,.map-marker')||window.pickDiscussionPoint?.(e))return;
   if(drag||contacts.size)return;
   const drawingTool=e.pointerType==='pen' && tool==='pan'?'pen':tool;
   if(drawingTool==='pan')return;
-  const p=getPoint(e);
-  if(drawingTool==='note'){
-    state.notes.push({id:uid(),...drawingContext(),x:p.x,y:p.y,text:'作戦メモ'});
-    save();render();syncState();return;
-  }
+  if(drawingTool==='note'){addMapNote(e);return}
   board.setPointerCapture(e.pointerId);
-  drag={type:drawingTool,pointerId:e.pointerId,points:[p]};
-  preview.setAttribute('stroke',drawingTool==='arrow'?'#ef6461':'#5ba7ff');
-  preview.removeAttribute('points');
-  if(drawingTool==='arrow')preview.setAttribute('marker-end','url(#ah)');
-  else preview.removeAttribute('marker-end');
-  svg.append(preview);
+  startStroke(e,drawingTool);
 });
 board.addEventListener('pointermove',e=>{
-  if(e.pointerType==='touch'){moveBoardTouch(e);return}
-  if(drag?.pointerId!==e.pointerId)return;
-  const point=getPoint(e);
-  if(drag.type==='arrow')drag.points[1]=point;
-  else if(drag.points.length<1500)drag.points.push(point);
-  preview.setAttribute('points',drag.points.map(p=>p.x+','+p.y).join(' '));
+  if(e.pointerType==='touch')moveBoardTouch(e);
+  else moveStroke(e);
 });
 board.addEventListener('pointerup',e=>{
-  if(e.pointerType==='touch'){endBoardTouch(e);return}
-  if(drag?.pointerId!==e.pointerId)return;
-  const end=getPoint(e),start=drag.points[0],scope=drawingContext();
-  if(drag.type==='pen')state.strokes.push({id:uid(),...scope,points:[...drag.points,end]});
-  else if(Math.hypot(start.x-end.x,start.y-end.y)>3){
-    state.arrows.push({...scope,x1:start.x,y1:start.y,x2:end.x,y2:end.y});
-  }
-  drag=null;
-  save();render();syncState();
+  if(e.pointerType==='touch')endBoardTouch(e);
+  else finishStroke(e);
 });
 board.addEventListener('pointercancel',e=>{
   if(e.pointerType==='touch'){endBoardTouch(e);return}
@@ -529,6 +557,6 @@ render();
 renderIwaoRoutes();
 if(roomId){$('#roomBtn').textContent='作戦ルームの招待リンクをコピー'}
 </script>
-<script src="strategy-discussion.js?v=9"></script>
+<script src="strategy-discussion.js?v=10"></script>
 </body>
 </html>
