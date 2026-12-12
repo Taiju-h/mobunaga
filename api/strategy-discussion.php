@@ -62,7 +62,8 @@ if ($method === 'POST') {
             $item[$key] = trim($value);
         }
         $icon = $input['icon'] ?? '';
-        if (!in_array($icon, ['⛩️', '🐦‍⬛', '🐯', '🦊', '🌙', '⚑'], true)) {
+        if (!is_string($icon) || (!preg_match('/\A[a-z0-9][a-z0-9_-]{0,79}\z/', $icon) &&
+            !in_array($icon, ['⛩️', '🐦‍⬛', '🐯', '🦊', '🌙', '⚑'], true))) {
             reply(400, ['error' => 'アイコンを選んでください']);
         }
         $item['icon'] = $icon;

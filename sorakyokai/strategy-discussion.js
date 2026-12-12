@@ -9,7 +9,11 @@ if (roomId) {
   const status = $('#roomStatus');
   const endpoint = '../api/strategy-discussion.php?room=' + roomId;
   const storageKey = 'strategy-discussion:' + roomId;
-  const icons = ['⛩️', '🐦‍⬛', '🐯', '🦊', '🌙', '⚑'];
+  const avatars = new Map();
+  const legacyIcons = new Set(['⛩️', '🐦‍⬛', '🐯', '🦊', '🌙', '⚑']);
+  const avatarGrid = $('#avatarGrid');
+  const avatarSelection = $('#avatarSelection');
+  const avatarSearch = $('#avatarSearch');
   let preferences = {};
   try { preferences = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch {}
   let profile = preferences.profile;
@@ -28,8 +32,9 @@ if (roomId) {
     controls.hidden = !joined;
     if (profile) {
       $('#chatName').value = profile.name;
-      $('#chatIcon').value = profile.icon;
+      $('#chatIcon').value = avatars.has(profile.icon) ? profile.icon : '';
     }
+    if (avatars.size) renderAvatarChoices();
   }
 
   function positionKey(item) {
@@ -74,8 +79,9 @@ if (roomId) {
         const selected = point && positionKey(point) === positionKey(last) && selectedAuthor === last.author;
         const label = last.name + ' ' + messages.length + '件 / 未読 ' + unread + '件';
         const button = marker(last, 'thread' + (unread ? ' unread' : '') + (selected ? ' selected' : ''),
-          last.icon + ' ' + messages.length + (unread ? ' •' : ' ✓'), label, () => openPoint(last, last.author));
+          String(messages.length) + (unread ? ' •' : ' ✓'), label, () => openPoint(last, last.author));
         button.style.transform = 'translate(' + offset + 'px,-110%)';
+        button.prepend(avatarNode(last.icon));
         offset += button.offsetWidth + 3;
       }
     }
@@ -91,7 +97,7 @@ if (roomId) {
     for (const message of messages) {
       const article = document.createElement('article');
       const author = document.createElement('strong');
-      author.textContent = message.icon + ' ' + message.name;
+      author.append(avatarNode(message.icon), document.createTextNode(message.name));
       const body = document.createElement('div');
       body.textContent = message.text;
       article.append(author, body);
@@ -181,12 +187,87 @@ if (roomId) {
   };
   window.renderDiscussion = renderMarkers;
 
-  $('#chatIcon').replaceChildren(...icons.map(icon => new Option(icon, icon)));
+  function avatarNode(id) {
+    const avatar = avatars.get(id);
+    const fallback = document.createElement('span');
+    fallback.className = 'portrait fallback';
+    fallback.textContent = avatar?.name.slice(0, 1) || (legacyIcons.has(id) ? id : '武');
+    fallback.setAttribute('aria-hidden','true');
+    if (!avatar) return fallback;
+    const img = document.createElement('img');
+    img.className = 'portrait';
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => img.replaceWith(fallback), {once:true});
+    img.src = avatar.src;
+    return img;
+  }
+
+  function renderAvatarChoices() {
+    const search = avatarSearch.value.trim().normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0)-96));
+    const selected = $('#chatIcon').value;
+    const matches = [...avatars].filter(([id, g]) => !search || [g.name, g.kana, id].some(value => value.includes(search)));
+    avatarGrid.replaceChildren(...matches.map(([id, general]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-pressed', String(id === selected));
+      button.append(avatarNode(id), document.createTextNode(general.name));
+      button.onclick = () => {
+        $('#chatIcon').value = id;
+        avatarGrid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-pressed', 'true');
+        updateAvatarSelection(matches.length);
+      };
+      return button;
+    }));
+    updateAvatarSelection(matches.length);
+  }
+
+  function updateAvatarSelection(count) {
+    const picked = avatars.get($('#chatIcon').value);
+    avatarSelection.textContent = (picked ? '選択中 ' + picked.name + ' ／ ' : '') +
+      (count ? count + '名から選べます。' : '該当する武将がいません。');
+    $('#joinSubmit').disabled = !picked;
+  }
+
+  async function loadAvatars() {
+    const paths = ['database.json', 's4-additions.json', 'database.live.json'];
+    const results = await Promise.allSettled(paths.map(async path => {
+      const response = await fetch('../assets/' + path);
+      if (!response.ok) throw new Error('武将一覧を取得できません');
+      return (await response.json()).generals;
+    }));
+    const roster = new Map();
+    for (const result of results) {
+      if (result.status !== 'fulfilled' || !Array.isArray(result.value)) continue;
+      for (const row of result.value) {
+        if (!row || !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(row.id) || typeof row.name !== 'string') continue;
+        const known = roster.get(row.id);
+        const portrait = /^assets\/portraits\/[a-z0-9_.-]+\.(?:webp|png|jpe?g)$/i.test(row.portrait || '') ? row.portrait : null;
+        roster.set(row.id, {name:row.name, kana:typeof row.kana === 'string' ? row.kana : known?.kana || '',
+          src:portrait ? '../' + portrait : known?.src || '../assets/portraits/' + row.id + '.webp'});
+      }
+    }
+    if (!roster.size) {
+      avatarSelection.textContent = '武将一覧を読み込めません。ページを再読み込みしてください。';
+      return;
+    }
+    for (const [id, row] of [...roster].sort(([, a], [, b]) => (a.kana || a.name).localeCompare(b.kana || b.name, 'ja'))) {
+      avatars.set(id, row);
+    }
+    displayProfile();
+    renderChat();
+    renderMarkers();
+  }
+
+  avatarSearch.addEventListener('input', renderAvatarChoices);
+  loadAvatars();
   profileForm.onsubmit = event => {
     event.preventDefault();
     const name = $('#chatName').value.trim();
-    if (!name) return;
-    profile = { name, icon: $('#chatIcon').value, author: profile?.author || crypto.randomUUID() };
+    const icon = $('#chatIcon').value;
+    if (!name || !avatars.has(icon)) return;
+    profile = { name, icon, author: profile?.author || crypto.randomUUID() };
     savePreferences();
     const entering = !joined;
     joined = true;

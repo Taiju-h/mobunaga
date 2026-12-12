@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="../assets/crest.svg" type="image/svg+xml">
 <title>真戦 作戦マップ | 空の境界線</title>
 <style>
 :root{color-scheme:dark;--bg:#0f1720;--panel:#182330;--line:#344354;--ink:#eef2f6;--muted:#9fb0c1;--gold:#d9b778;--red:#ef6461;--blue:#5ba7ff;--green:#59c785}
@@ -29,6 +30,12 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
 .join-dialog .actions{margin-top:18px}
 .join-dialog #joinSubmit{width:100%;min-height:52px;font-size:18px;font-weight:800;background:var(--gold);color:#20190e}
 .join-dialog #chatName,.join-dialog #chatIcon{min-height:44px;font-size:16px}
+.avatar-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-height:min(32dvh,260px);overflow:auto;padding:3px}
+.avatar-grid button{min-width:0;padding:4px;display:grid;justify-items:center;gap:3px;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+.avatar-grid button[aria-pressed=true]{outline:2px solid var(--gold);background:#394027}
+.avatar-grid .portrait{width:44px;height:44px;display:grid;place-items:center}
+.portrait{width:1.55em;height:1.55em;object-fit:cover;object-position:50% 20%;border-radius:5px;vertical-align:middle;margin-right:3px}
+.portrait.fallback{display:inline-grid;place-items:center;background:#344354;font-weight:700}
 </style>
 </head>
 <body>
@@ -41,8 +48,11 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
   <h2 id="joinTitle">作戦ルームに参加</h2>
       <form id="profileForm" class="field">
         <label>表示名<input id="chatName" maxlength="24" required autocomplete="nickname"></label>
-        <label>アイコン<select id="chatIcon"></select></label>
-        <div class="actions"><button id="joinSubmit" type="submit">参加する</button><button id="joinCancel" type="button" hidden>キャンセル</button></div>
+        <label>武将の顔を検索<input id="avatarSearch" type="search" placeholder="名前・読み" autocomplete="off"></label>
+        <p id="avatarSelection" class="hint" role="status">武将を読み込んでいます。</p>
+        <div id="avatarGrid" class="avatar-grid" role="group" aria-label="武将の顔"></div>
+        <input id="chatIcon" type="hidden">
+        <div class="actions"><button id="joinSubmit" type="submit" disabled>参加する</button><button id="joinCancel" type="button" hidden>キャンセル</button></div>
       </form>
 </dialog>
 <header>
@@ -439,6 +449,6 @@ render();
 renderIwaoRoutes();
 if(roomId){$('#roomBtn').textContent='作戦ルームの招待リンクをコピー'}
 </script>
-<script src="strategy-discussion.js?v=2"></script>
+<script src="strategy-discussion.js?v=3"></script>
 </body>
 </html>
