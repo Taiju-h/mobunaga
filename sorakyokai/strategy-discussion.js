@@ -301,7 +301,7 @@ if (roomId) {
   window.renderDiscussion = renderMarkers;
 
   function avatarNode(id, eager = false) {
-    const avatar = avatars.get(id);
+    const avatar = id === 'site' ? {name:'空の境界線',src:'../assets/crest.svg'} : avatars.get(id);
     const fallback = document.createElement('span');
     fallback.className = 'portrait fallback';
     fallback.textContent = avatar?.name.slice(0, 1) || (legacyIcons.has(id) ? id : '武');
