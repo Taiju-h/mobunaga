@@ -56,7 +56,7 @@ body>header{display:block;padding:0;position:sticky;top:0;z-index:12}
 #planTabs button.unread::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:6px;background:#ff625e;vertical-align:2px}
 #showPlan,#planForm,#planStatus{grid-column:1/-1;justify-self:start}
 #planForm{width:100%}#planStatus{margin:0}
-.board.pan{touch-action:pan-x pan-y}
+
 body.in-room .layout{display:block;height:calc(100dvh - var(--header-height,49px));min-height:0}
 body.in-room .board-wrap{height:100%;padding:6px}
 body.in-room .side{display:contents}
@@ -80,6 +80,18 @@ body.in-room .side{display:contents}
 #chatForm button{white-space:nowrap}
 #roomStatus:empty{display:none}
 @media(max-width:620px){#planBar #newPlan,#planTabs button{font-size:12px;padding:5px 6px}#planBar{gap:2px}#planTabs{gap:4px}}
+@media(max-width:850px){
+  body.in-room .layout{height:calc(var(--strategy-screen-height,100dvh) - var(--header-height,49px));display:grid;grid-template-rows:minmax(0,1fr)}
+  body.in-room.chat-visible .layout{grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+  body.in-room.chat-visible.chat-large .layout{grid-template-rows:minmax(0,2fr) minmax(0,3fr)}
+  body.in-room .board-wrap{min-height:0;height:auto;overscroll-behavior:contain}
+  #discussion,#discussion.expanded{position:relative;inset:auto;width:100%;height:100%;max-height:none;min-height:0;padding:7px 9px max(7px,env(safe-area-inset-bottom));border-radius:0;box-shadow:none;display:flex;flex-direction:column;overflow:hidden}
+  #roomControls{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto}
+  #discussion #chatLog,#discussion.expanded #chatLog{flex:1 0 64px;height:auto;min-height:64px;overflow:auto;overscroll-behavior:contain}
+  #discussion #chatLog article{display:block;height:auto;padding:4px;white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}
+  #discussion #chatLog article button{margin-top:3px}
+  #discussion.expanded #chatText{min-height:36px}
+}
 </style>
 </head>
 <body>
@@ -157,7 +169,7 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
       <div id="roomMarkers" class="layer"></div>
     </div>
     <p id="mapStatus" class="hint" role="status" hidden></p>
-    <p class="hint">矢印と手書きはドラッグ、メモはタップで追加します。</p>
+    <p class="hint">指1本で移動、2本で拡大・縮小。ペンは手書き、操作メニューから矢印やメモも選べます。</p>
   </main>
   <aside class="side">
     <section id="discussion" class="room-panel" hidden>
@@ -394,23 +406,80 @@ const preview=document.createElementNS('http://www.w3.org/2000/svg','polyline');
 preview.setAttribute('fill','none');
 preview.setAttribute('stroke-width','5');
 preview.setAttribute('stroke-linecap','round');
+const contacts=new Map();
+let touchGesture=null;
+
+function startBoardTouch(event){
+  if(drag || event.target.closest('.note,.map-marker'))return;
+  contacts.set(event.pointerId,{x:event.clientX,y:event.clientY});
+  board.setPointerCapture(event.pointerId);
+  if(contacts.size===1)touchGesture={kind:'tap',x:event.clientX,y:event.clientY};
+  if(contacts.size===2){
+    const [a,b]=contacts.values(),rect=board.getBoundingClientRect();
+    const centerX=(a.x+b.x)/2,centerY=(a.y+b.y)/2;
+    touchGesture={kind:'pinch',distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),zoom,
+      x:(centerX-rect.left)/Math.max(1,rect.width),y:(centerY-rect.top)/Math.max(1,rect.height)};
+  }
+}
+
+function moveBoardTouch(event){
+  const last=contacts.get(event.pointerId);
+  if(!last || !touchGesture)return;
+  const next={x:event.clientX,y:event.clientY};
+  contacts.set(event.pointerId,next);
+  if(touchGesture.kind==='pinch' && contacts.size>=2){
+    const [a,b]=contacts.values();
+    const centerX=(a.x+b.x)/2,centerY=(a.y+b.y)/2;
+    applyZoom(touchGesture.zoom * Math.hypot(a.x-b.x,a.y-b.y) / touchGesture.distance);
+    const rect=board.getBoundingClientRect();
+    viewport.scrollLeft+=rect.left+rect.width*touchGesture.x-centerX;
+    viewport.scrollTop+=rect.top+rect.height*touchGesture.y-centerY;
+    return;
+  }
+  if(touchGesture.kind==='tap'){
+    if(Math.hypot(next.x-touchGesture.x,next.y-touchGesture.y)<6)return;
+    touchGesture.kind='pan';
+    viewport.scrollLeft+=touchGesture.x-next.x;
+    viewport.scrollTop+=touchGesture.y-next.y;
+    return;
+  }
+  viewport.scrollLeft+=last.x-next.x;
+  viewport.scrollTop+=last.y-next.y;
+}
+
+function endBoardTouch(event){
+  if(!contacts.has(event.pointerId))return;
+  const tapped=touchGesture?.kind==='tap' && event.type==='pointerup';
+  contacts.delete(event.pointerId);
+  if(contacts.size===1 && touchGesture?.kind==='pinch')touchGesture={kind:'pan'};
+  if(!contacts.size)touchGesture=null;
+  if(tapped)window.pickDiscussionPoint?.(event);
+}
+
+board.addEventListener('lostpointercapture',event=>{
+  if(event.pointerType==='touch')endBoardTouch(event);
+});
 board.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch'){startBoardTouch(e);return}
   if(e.button!==0||e.target.closest('.note,.map-marker')||window.pickDiscussionPoint?.(e))return;
-  if(drag||tool==='pan')return;
+  if(drag||contacts.size)return;
+  const drawingTool=e.pointerType==='pen' && tool==='pan'?'pen':tool;
+  if(drawingTool==='pan')return;
   const p=getPoint(e);
-  if(tool==='note'){
+  if(drawingTool==='note'){
     state.notes.push({id:uid(),...drawingContext(),x:p.x,y:p.y,text:'作戦メモ'});
     save();render();syncState();return;
   }
   board.setPointerCapture(e.pointerId);
-  drag={type:tool,pointerId:e.pointerId,points:[p]};
-  preview.setAttribute('stroke',tool==='arrow'?'#ef6461':'#5ba7ff');
+  drag={type:drawingTool,pointerId:e.pointerId,points:[p]};
+  preview.setAttribute('stroke',drawingTool==='arrow'?'#ef6461':'#5ba7ff');
   preview.removeAttribute('points');
-  if(tool==='arrow')preview.setAttribute('marker-end','url(#ah)');
+  if(drawingTool==='arrow')preview.setAttribute('marker-end','url(#ah)');
   else preview.removeAttribute('marker-end');
   svg.append(preview);
 });
 board.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'){moveBoardTouch(e);return}
   if(drag?.pointerId!==e.pointerId)return;
   const point=getPoint(e);
   if(drag.type==='arrow')drag.points[1]=point;
@@ -418,6 +487,7 @@ board.addEventListener('pointermove',e=>{
   preview.setAttribute('points',drag.points.map(p=>p.x+','+p.y).join(' '));
 });
 board.addEventListener('pointerup',e=>{
+  if(e.pointerType==='touch'){endBoardTouch(e);return}
   if(drag?.pointerId!==e.pointerId)return;
   const end=getPoint(e),start=drag.points[0],scope=drawingContext();
   if(drag.type==='pen')state.strokes.push({id:uid(),...scope,points:[...drag.points,end]});
@@ -428,12 +498,13 @@ board.addEventListener('pointerup',e=>{
   save();render();syncState();
 });
 board.addEventListener('pointercancel',e=>{
+  if(e.pointerType==='touch'){endBoardTouch(e);return}
   if(drag?.pointerId===e.pointerId){drag=null;preview.remove()}
 });
 $('#mapFile').onchange=e=>{const f=e.target.files[0];if(f)showMap(URL.createObjectURL(f))};
 $('#startAt').onchange=()=>{state.startAt=$('#startAt').value;save();renderRoutes()};
 $('#addRouteBtn').onclick=()=>{state.routes.push({id:uid(),name:$('#routeName').value,hours:Number($('#routeHours').value||0),owner:$('#routeOwner').value});$('#routeName').value='';$('#routeOwner').value='';save();renderRoutes();syncState()};
-$('#undoBtn').onclick=()=>{const annotations={arrow:state.arrows,pen:state.strokes,note:state.notes}[tool];if(!annotations)return;const index=annotations.findLastIndex(drawingBelongsHere);if(index<0)return;annotations.splice(index,1);save();render();syncState()};
+$('#undoBtn').onclick=()=>{const annotations={pan:state.strokes,arrow:state.arrows,pen:state.strokes,note:state.notes}[tool];const index=annotations.findLastIndex(drawingBelongsHere);if(index<0)return;annotations.splice(index,1);save();render();syncState()};
 $('#clearBtn').onclick=()=>{
   if(!confirm('このタブに自分で描いた矢印・手書き・メモを一括消去しますか？'))return;
   for(const key of drawingKeys)state[key]=state[key].filter(item=>!drawingBelongsHere(item));
@@ -452,6 +523,6 @@ render();
 renderIwaoRoutes();
 if(roomId){$('#roomBtn').textContent='作戦ルームの招待リンクをコピー'}
 </script>
-<script src="strategy-discussion.js?v=7"></script>
+<script src="strategy-discussion.js?v=8"></script>
 </body>
 </html>
