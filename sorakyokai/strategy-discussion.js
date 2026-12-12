@@ -154,6 +154,7 @@ if (roomId) {
   }
 
   function setChatMode(mode) {
+    if (!mobileChat.matches && mode === 'closed') mode = 'compact';
     chatMode = mode;
     document.body.classList.toggle('chat-visible', mode !== 'closed');
     document.body.classList.toggle('chat-large', mode === 'expanded');
@@ -169,6 +170,10 @@ if (roomId) {
       chatLog.scrollTop = chatLog.scrollHeight;
     }
   }
+
+  mobileChat.addEventListener('change', () => {
+    if (joined && !mobileChat.matches) setChatMode('compact');
+  });
 
   chatOpen.onclick = () => setChatMode(chatMode === 'closed' ? 'compact' : 'closed');
   $('#chatExpand').onclick = () => setChatMode(chatMode === 'expanded' ? 'compact' : 'expanded');
@@ -194,7 +199,7 @@ if (roomId) {
     $('#chatScope').textContent = point ? '地点チャット' + (selectedAuthor ? ' ・ ' + (messages.at(-1)?.name || '') : '') : '全体チャット';
     chatLog.replaceChildren();
     $('#allChat').hidden = !point;
-    const visible = chatMode === 'compact' && !mobileChat.matches ? messages.slice(-4) : messages;
+    const visible = messages;
     for (const message of visible) {
       const article = document.createElement('article');
       const author = document.createElement('strong');
@@ -475,7 +480,7 @@ if (roomId) {
       renderPlanTabs();
       pollDiscussion();
       setChatMode('compact');
-      chatOpen.focus({preventScroll:true});
+      if (mobileChat.matches) chatOpen.focus({preventScroll:true});
     }
   };
   joinDialog.addEventListener('cancel', event => {
