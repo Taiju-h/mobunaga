@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <title>真戦 作戦マップ | 空の境界線</title>
 <style>
@@ -18,6 +19,9 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
 .hint{color:var(--muted);font-size:12px}.danger{color:#ff8f8f}.presenter{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:9px;background:#111b26}.presenter strong{color:var(--gold)}.presenter button{border:1px solid var(--line);background:#1a2937;color:var(--ink);padding:7px 9px;border-radius:7px;cursor:pointer}.presenter button.live{background:#5d2a2a;border-color:#a75050}.presenter button.follow{background:#173c2b;border-color:#347052}
 @media(max-width:900px){.layout{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--line)}}
 .board{touch-action:none}
+[hidden]{display:none!important}
+.room-panel{position:sticky;top:12px}.room-panel form{margin:8px 0}.chat-log{height:min(45vh,420px);overflow:auto;padding:6px;background:#0e1620;border-radius:8px;overflow-wrap:anywhere}.chat-log article{padding:7px;border-bottom:1px solid var(--line);white-space:pre-wrap}.chat-log button,.map-marker{color:var(--ink);background:#192b3d;border:1px solid var(--line);border-radius:7px;cursor:pointer}.chat-log button{display:block;margin-top:4px}.room-tools{margin:8px 0}.map-marker{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;white-space:nowrap}.map-marker.piece{border:0;background:#174987;padding:5px 8px 2px;clip-path:polygon(0 30%,30% 30%,30% 0,70% 0,70% 30%,100% 30%,100% 100%,0 100%);min-width:44px;min-height:30px}.map-marker.enemy{background:#9e353b}.map-marker.thread{font-size:11px;padding:2px 4px;transform:translate(8px,-110%)}.map-marker.selected{outline:2px solid var(--gold);z-index:2;font-size:16px}.map-marker.unread{border-color:var(--gold)}#roomMarkers{pointer-events:none}#roomStatus{min-height:1em}
+@media(min-width:901px){body:has(.room-panel:not([hidden])) .layout{height:calc(100dvh - var(--header-height, 76px));min-height:0}body:has(.room-panel:not([hidden])) .side{overflow:auto}.room-panel{position:static}}
 </style>
 </head>
 <body>
@@ -34,7 +38,7 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
     <button id="detailBtn">大地図</button>
     <button id="undoBtn">1つ戻す</button>
     <button id="clearBtn">書き込みを一括消去</button>
-    <button id="roomBtn">発表ルームの招待リンク</button>
+    <button id="roomBtn">作戦ルームの招待リンク</button>
     <button id="shareBtn">作戦の共有リンク</button>
     <button id="exportBtn">JSON保存</button>
     <label>JSON読込<input id="importFile" type="file" accept=".json,application/json" hidden></label>
@@ -46,11 +50,44 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
       <img id="mapImg" alt="真戦マップ" hidden>
       <div id="overlay" class="layer"><svg id="svg" viewBox="0 0 1200 800" preserveAspectRatio="none"></svg></div>
       <div id="notes" class="layer"></div>
+      <div id="roomMarkers" class="layer"></div>
     </div>
     <p id="mapStatus" class="hint" role="status" hidden></p>
     <p class="hint">矢印と手書きはドラッグ、メモはタップで追加します。</p>
   </main>
   <aside class="side">
+    <section id="discussion" class="room-panel" hidden>
+      <h2>作戦チャット</h2>
+      <form id="profileForm" class="field">
+        <label>表示名<input id="chatName" maxlength="24" required autocomplete="nickname"></label>
+        <label>アイコン<select id="chatIcon"></select></label>
+        <div class="actions"><button>参加する</button></div>
+      </form>
+      <div id="roomControls" hidden>
+        <div class="actions room-tools">
+          <button id="profileEdit" type="button">名前・アイコン</button>
+          <button id="pinChat" type="button">地点を選ぶ</button>
+          <button id="addPiece" type="button">凸 部隊を置く</button>
+        </div>
+        <form id="pieceForm" class="field" hidden>
+          <label>部隊・地点名<input id="pieceLabel" maxlength="32" placeholder="例：北の神社"></label>
+          <label>陣営<select id="pieceSide"><option value="ally">味方</option><option value="enemy">敵</option></select></label>
+          <label>兵力<input id="pieceCount" type="number" min="0" max="999999" required></label>
+          <label>戦況<select id="pieceCondition"><option>未評価</option><option>優勢</option><option>均衡</option><option>劣勢</option></select></label>
+          <div class="actions"><button>保存</button><button id="movePiece" type="button">移動</button><button id="removePiece" type="button">削除</button><button id="closePiece" type="button">閉じる</button></div>
+        </form>
+        <div class="actions"><button id="allChat" type="button">全体チャット</button></div>
+        <p id="chatScope" class="hint">全体チャット</p>
+        <div id="chatLog" class="chat-log" tabindex="0" aria-label="発言履歴"></div>
+        <form id="chatForm" class="field">
+          <label>発言<textarea id="chatText" maxlength="480" required rows="2"></textarea></label>
+          <div class="actions"><button>送信</button></div>
+        </form>
+      </div>
+      <p id="roomStatus" class="hint" role="status"></p>
+    </section>
+    <details id="routeDetails" open>
+    <summary>地図・作戦ルート</summary>
     <section id="iwaoRoutes">
       <h2>岩尾城へのルート</h2>
       <div class="actions"><button id="iwaoOverviewBtn" type="button">岩尾城周辺図</button><button id="iwaoDetailBtn" type="button">岩尾城詳細図</button><button id="iwaoInnerBtn" type="button">岩尾城の前哨地</button></div>
@@ -67,7 +104,8 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
     <div class="actions"><button id="addRouteBtn">ルート追加</button></div>
     <div id="routeList"></div>
     <h2>共有について</h2>
-    <p class="hint">作戦の共有リンクは今のボードのコピーです。発表を見るには発表ルームの招待リンクを使います。</p>
+    <p class="hint">作戦の共有リンクは今のボードのコピーです。発表を見るには作戦ルームの招待リンクを使います。</p>
+    </details>
   </aside>
 </div>
 <script>
@@ -120,6 +158,7 @@ function render(){
     el.addEventListener('pointerup',()=>{drag=null;save();syncState()});
   });
   renderRoutes();
+  window.renderDiscussion?.();
 }
 function renderRoutes(){
   const start=$('#startAt').value||state.startAt; state.startAt=start;
@@ -228,7 +267,7 @@ $('#roomBtn').onclick=async()=>{
   const url=new URL(location.href);
   url.hash='';
   if(!roomId)url.searchParams.set('room',crypto.randomUUID().replaceAll('-',''));
-  try{await navigator.clipboard.writeText(url);alert('発表ルームの招待リンクをコピーしました')}
+  try{await navigator.clipboard.writeText(url);alert('作戦ルームの招待リンクをコピーしました')}
   catch{prompt('このリンクを参加者に送ってください',url)}
   if(!roomId)location.assign(url);
 };
@@ -327,7 +366,8 @@ preview.setAttribute('fill','none');
 preview.setAttribute('stroke-width','5');
 preview.setAttribute('stroke-linecap','round');
 board.addEventListener('pointerdown',e=>{
-  if(displayedBoard()||drag||e.button!==0||e.target.closest('.note'))return;
+  if(e.button!==0||e.target.closest('.note,.map-marker')||window.pickDiscussionPoint?.(e))return;
+  if(displayedBoard()||drag)return;
   const p=getPoint(e);
   if(tool==='note'){
     state.notes.push({id:uid(),mapId:state.activeMapId,x:p.x,y:p.y,text:'作戦メモ'});
@@ -381,7 +421,8 @@ $('#startAt').value=state.startAt||'';
 renderMaps();
 render();
 renderIwaoRoutes();
-if(roomId){$('#roomBtn').textContent='発表ルームの招待リンクをコピー';pollRoom()}
+if(roomId){$('#roomBtn').textContent='作戦ルームの招待リンクをコピー';pollRoom()}
 </script>
+<script src="strategy-discussion.js?v=1"></script>
 </body>
 </html>
