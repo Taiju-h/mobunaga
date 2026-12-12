@@ -157,12 +157,15 @@ if (roomId) {
     if (!mobileChat.matches && mode === 'closed') mode = 'compact';
     chatMode = mode;
     document.body.classList.toggle('chat-visible', mode !== 'closed');
-    document.body.classList.toggle('chat-large', mode === 'expanded');
+    const fullscreen = mobileChat.matches && mode === 'expanded';
+    document.body.classList.toggle('chat-large', fullscreen);
+    document.querySelector('body > header').inert = fullscreen;
+    viewport.inert = fullscreen;
     panel.hidden = mode === 'closed';
     panel.classList.toggle('expanded', mode === 'expanded');
     chatOpen.setAttribute('aria-expanded', String(mode !== 'closed'));
     $('#chatExpand').setAttribute('aria-pressed', String(mode === 'expanded'));
-    $('#chatExpand').textContent = mode === 'expanded' ? '小さくする' : '大きくする';
+    $('#chatExpand').textContent = mode === 'expanded' ? '地図に戻る' : '大きくする';
     if (mode !== 'closed') {
       displayNotice(null);
       $('#mapMenu').open = false;
