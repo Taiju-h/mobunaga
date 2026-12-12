@@ -11,6 +11,7 @@ if (roomId) {
   const chatOpen = $('#chatOpen');
   const unreadTabs = new Set();
   let chatMode = 'closed';
+  const mobileChat = matchMedia('(max-width:850px)');
   let latestNotice = null;
   const status = $('#roomStatus');
   const endpoint = '../api/strategy-discussion.php?room=' + roomId;
@@ -141,6 +142,8 @@ if (roomId) {
 
   function setChatMode(mode) {
     chatMode = mode;
+    document.body.classList.toggle('chat-visible', mode !== 'closed');
+    document.body.classList.toggle('chat-large', mode === 'expanded');
     panel.hidden = mode === 'closed';
     panel.classList.toggle('expanded', mode === 'expanded');
     chatOpen.setAttribute('aria-expanded', String(mode !== 'closed'));
@@ -178,7 +181,7 @@ if (roomId) {
     $('#chatScope').textContent = point ? '地点チャット' + (selectedAuthor ? ' ・ ' + (messages.at(-1)?.name || '') : '') : '全体チャット';
     chatLog.replaceChildren();
     $('#allChat').hidden = !point;
-    const visible = chatMode === 'compact' ? messages.slice(-4) : messages;
+    const visible = chatMode === 'compact' && !mobileChat.matches ? messages.slice(-4) : messages;
     for (const message of visible) {
       const article = document.createElement('article');
       const author = document.createElement('strong');
@@ -440,7 +443,8 @@ if (roomId) {
       $('#planBar').hidden = false;
       renderPlanTabs();
       pollDiscussion();
-      chatOpen.focus({preventScroll:true});
+      if (mobileChat.matches) setChatMode('compact');
+      else chatOpen.focus({preventScroll:true});
     }
   };
   joinDialog.addEventListener('cancel', event => {
@@ -611,6 +615,12 @@ if (roomId) {
   displayProfile();
   joinDialog.showModal();
   $('#chatName').focus();
+  const screen = window.visualViewport;
+  if (screen) {
+    const fitScreen = () => document.body.style.setProperty('--strategy-screen-height', screen.height + 'px');
+    screen.addEventListener('resize', fitScreen);
+    fitScreen();
+  }
   const header = document.querySelector('header');
   new ResizeObserver(() => document.body.style.setProperty('--header-height', header.offsetHeight + 'px')).observe(header);
   async function pollDiscussion() {
