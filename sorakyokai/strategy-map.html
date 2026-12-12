@@ -21,7 +21,16 @@ header h1{font-size:18px;margin:0}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.
 @media(max-width:900px){.layout{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--line)}}
 .board{touch-action:none}
 [hidden]{display:none!important}
-.room-panel{position:sticky;top:12px}.room-panel form{margin:8px 0}.chat-log{height:min(45vh,420px);overflow:auto;padding:6px;background:#0e1620;border-radius:8px;overflow-wrap:anywhere}.chat-log article{padding:7px;border-bottom:1px solid var(--line);white-space:pre-wrap}.chat-log button,.map-marker{color:var(--ink);background:#192b3d;border:1px solid var(--line);border-radius:7px;cursor:pointer}.chat-log button{display:block;margin-top:4px}.room-tools{margin:8px 0}.map-marker{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;white-space:nowrap}.map-marker.piece{border:0;background:#174987;padding:5px 8px 2px;clip-path:polygon(0 30%,30% 30%,30% 0,70% 0,70% 30%,100% 30%,100% 100%,0 100%);min-width:44px;min-height:30px}.map-marker.enemy{background:#9e353b}.map-marker.thread{font-size:11px;padding:2px 4px;transform:translate(8px,-110%)}.map-marker.selected{outline:2px solid var(--gold);z-index:2;font-size:16px}.map-marker.unread{border-color:var(--gold)}#roomMarkers{pointer-events:none}#roomStatus{min-height:1em}
+.room-panel{position:sticky;top:12px}.room-panel form{margin:8px 0}.chat-log{height:min(45vh,420px);overflow:auto;padding:6px;background:#0e1620;border-radius:8px;overflow-wrap:anywhere}.chat-log article{padding:7px;border-bottom:1px solid var(--line);white-space:pre-wrap}.chat-log button,.map-marker{color:var(--ink);background:#192b3d;border:1px solid var(--line);border-radius:7px;cursor:pointer}.chat-log button{display:block;margin-top:4px}.room-tools{margin:8px 0}.map-marker{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;white-space:nowrap}.map-marker.piece{display:flex;align-items:center;gap:4px;border:0;background:transparent;padding:2px;min-height:40px;color:#fff;text-align:left;--piece-color:#3787e0}
+.map-marker.piece.enemy{--piece-color:#e3585e}
+.map-marker.piece.friendly{--piece-color:#37a36d}
+.piece-emblem{display:grid;place-items:center;width:36px;height:36px;flex:none;filter:drop-shadow(0 1px 2px #000)}
+.piece-emblem>span{position:relative;width:30px;height:25px;background:#fff;transform:rotate(var(--piece-facing));clip-path:polygon(0 0,67% 0,67% 30%,100% 30%,100% 70%,67% 70%,67% 100%,0 100%)}
+.piece-emblem>span::after{content:'';position:absolute;inset:2px;background:var(--piece-color);clip-path:inherit}
+.piece-caption{display:grid;gap:1px;max-width:15ch;padding:3px 5px;border-left:3px solid var(--piece-color);border-radius:4px;background:#101923e8;line-height:1.2;font-size:12px}
+.piece-caption>span{overflow:hidden;text-overflow:ellipsis}
+.piece-caption strong{font-variant-numeric:tabular-nums}
+.map-marker.piece:focus-visible{outline:2px solid #fff}.map-marker.thread{font-size:11px;padding:2px 4px;transform:translate(8px,-110%)}.map-marker.selected{outline:2px solid var(--gold);z-index:2;font-size:16px}.map-marker.unread{border-color:var(--gold)}#roomMarkers{pointer-events:none}#roomStatus{min-height:1em}
 
 .join-pending>header,.join-pending>.layout{visibility:hidden}
 .join-dialog{width:min(420px,calc(100% - 32px));max-height:calc(100dvh - 32px);margin:auto;padding:clamp(20px,6vw,32px);border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);box-shadow:0 18px 60px #0008}
@@ -208,9 +217,9 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
       <div id="roomControls" hidden>
 
         <form id="pieceForm" class="field" hidden>
-          <label>部隊・地点名<input id="pieceLabel" maxlength="32" placeholder="例：北の神社"></label>
-          <label>陣営<select id="pieceSide"><option value="ally">味方</option><option value="enemy">敵</option></select></label>
-          <label>兵力<input id="pieceCount" type="number" min="0" max="999999" required></label>
+          <label>部隊名<input id="pieceLabel" maxlength="32" placeholder="例：北の神社"></label>
+          <label>陣営<select id="pieceSide"><option value="ally">味方（青）</option><option value="enemy">敵（赤）</option><option value="friendly">友軍（緑）</option></select></label>
+          <label>兵数<input id="pieceCount" type="number" min="0" max="999999" required></label>
           <label>戦況<select id="pieceCondition"><option>未評価</option><option>優勢</option><option>均衡</option><option>劣勢</option></select></label>
           <div class="actions"><button>保存</button><button id="movePiece" type="button">移動</button><button id="removePiece" type="button">削除</button><button id="closePiece" type="button">閉じる</button></div>
         </form>
@@ -574,6 +583,6 @@ render();
 renderIwaoRoutes();
 if(roomId){$('#roomBtn').textContent='作戦ルームの招待リンクをコピー'}
 </script>
-<script src="strategy-discussion.js?v=15"></script>
+<script src="strategy-discussion.js?v=16"></script>
 </body>
 </html>
