@@ -11,6 +11,17 @@ session_set_cookie_params([
     'httponly' => true, 'samesite' => 'Strict',
 ]);
 session_start();
+if (array_key_exists('session', $_GET)) {
+    header('Content-Type: application/json; charset=utf-8');
+    if (empty($_SESSION['authorized'])) {
+        http_response_code(401);
+        echo '{}';
+        exit;
+    }
+    $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+    echo json_encode(['csrf' => $_SESSION['csrf']]);
+    exit;
+}
 if (empty($_SESSION['authorized'])) {
     header('Location: /admin/');
     exit;
@@ -83,7 +94,7 @@ input[type=url]{box-sizing:border-box;width:min(100%,510px)}a{color:#aedeff}
 <?php if ($error !== ''): ?><p role="alert"><?=strategyEscape($error)?></p><?php endif; ?>
 <?php if ($room !== '' && !$messages && $error === ''): ?><p>表示中の投稿はありません。</p><?php endif; ?>
 <?php foreach ($messages as $message): ?>
-<article>
+<article id="message-<?=strategyEscape($message['id'])?>">
   <strong><?=strategyEscape($message['name'])?></strong>
   <p><?=strategyEscape($message['text'])?></p>
   <details>

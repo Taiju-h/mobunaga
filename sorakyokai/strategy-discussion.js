@@ -18,6 +18,9 @@ if (roomId) {
   const roomStoragePrefix = 'strategy-discussion:';
   const storageKey = roomStoragePrefix + roomId;
   const deleteStorageKey = 'strategy-message-keys:' + roomId;
+  const adminEndpoint = new URL('/admin/strategy-discussion.php', location.origin);
+  adminEndpoint.searchParams.set('room', roomId);
+  let adminCsrf = null;
   let deleteKeys = {};
   try { deleteKeys = JSON.parse(localStorage.getItem(deleteStorageKey)) || {}; } catch {}
   function saveDeleteKeys() {
@@ -223,14 +226,20 @@ if (roomId) {
         article.append(button);
       }
       const key = deleteKeys[message.id];
-      if (message.author === profile?.author && /^[a-f0-9]{64}$/.test(key || '')) {
+      const ownsMessage = message.author === profile?.author;
+      const canRetract = ownsMessage && /^[a-f0-9]{64}$/.test(key || '');
+      if (canRetract || adminCsrf) {
         const retract = document.createElement('button');
         retract.type = 'button';
-        retract.textContent = '取り消す';
+        retract.textContent = '削除する';
+        retract.className = 'retract-message';
         retract.onclick = async () => {
-          if (!confirm('この投稿を取り消しますか？')) return;
+          if (!confirm(message.name + 'さんのこの投稿を取り消しますか？')) return;
           retract.disabled = true;
-          if (await request({action:'retract', id:message.id, deleteKey:key})) {
+          const removed = canRetract
+            ? await request({action:'retract', id:message.id, deleteKey:key})
+            : await retractAsAdmin(message.id);
+          if (removed) {
             delete deleteKeys[message.id];
             saveDeleteKeys();
           } else {
@@ -238,6 +247,14 @@ if (roomId) {
           }
         };
         article.append(retract);
+      } else if (ownsMessage) {
+        const manage = document.createElement('a');
+        manage.href = adminEndpoint.href + '#message-' + message.id;
+        manage.target = '_blank';
+        manage.rel = 'noopener noreferrer';
+        manage.className = 'legacy-manage';
+        manage.textContent = '過去の投稿を管理';
+        article.append(manage);
       }
       chatLog.append(article);
     }
@@ -263,6 +280,34 @@ if (roomId) {
     renderChat();
     renderMarkers();
     if (chatMode === 'closed') setChatMode('compact');
+  }
+
+  async function checkChatAdmin() {
+    try {
+      const url = new URL(adminEndpoint);
+      url.searchParams.set('session', '1');
+      const response = await fetch(url, {cache:'no-store'});
+      const result = response.ok ? await response.json() : {};
+      adminCsrf = typeof result.csrf === 'string' ? result.csrf : null;
+    } catch {
+      adminCsrf = null;
+    }
+    renderChat();
+  }
+
+  window.addEventListener('focus', () => { if (joined && !adminCsrf) checkChatAdmin(); });
+
+  async function retractAsAdmin(id) {
+    try {
+      const response = await fetch(adminEndpoint, {method:'POST',
+        body:new URLSearchParams({csrf:adminCsrf, message_id:id})});
+      if (!response.ok || new URL(response.url).pathname !== adminEndpoint.pathname) throw new Error('管理画面でログインし直してください。');
+      if (!await request() || data.messages.some(message => message.id === id)) throw new Error('取り消しを確認できませんでした。');
+      return true;
+    } catch (error) {
+      status.textContent = error.message;
+      return false;
+    }
   }
 
   async function request(change) {
@@ -477,6 +522,8 @@ if (roomId) {
       chatOpen.hidden = false;
       controls.hidden = false;
       $('#roomMenuActions').hidden = false;
+      $('#chatManage').href = adminEndpoint.href;
+      checkChatAdmin();
       $('#routeDetails').open = false;
       $('#mapMenu').querySelector('.menu-panel').append($('#routeDetails'));
       $('#planBar').hidden = false;

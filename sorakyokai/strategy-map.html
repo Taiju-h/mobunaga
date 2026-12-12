@@ -110,6 +110,8 @@ body.in-room .side{display:contents}
   #discussion #chatLog article{display:block;height:auto;white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible;padding:6px}
   #discussion #chatLog article button{margin-top:4px}
 }
+#chatLog .retract-message{display:inline-block;min-height:26px;padding:2px 7px;color:#ffb3b3}
+#chatLog .legacy-manage{display:inline-block;color:var(--gold);font-size:12px;padding:2px 7px}
 </style>
 </head>
 <body>
@@ -154,6 +156,7 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
         <div class="presenter"><strong>地図:</strong><select id="mapSelect"></select><button id="addMapBtn">地図を追加</button><label id="addMapFileLabel" hidden>画像選択<input id="addMapFile" type="file" accept="image/*" hidden></label></div>
         <div class="actions" id="roomMenuActions" hidden>
           <button id="profileEdit" type="button">名前・アイコン</button>
+          <a id="chatManage" class="top-button" target="_blank" rel="noopener noreferrer">投稿管理</a>
           <button id="pinChat" type="button">地点を選ぶ</button>
           <button id="addPiece" type="button">凸 部隊を置く</button>
         </div>
@@ -571,6 +574,6 @@ render();
 renderIwaoRoutes();
 if(roomId){$('#roomBtn').textContent='作戦ルームの招待リンクをコピー'}
 </script>
-<script src="strategy-discussion.js?v=14"></script>
+<script src="strategy-discussion.js?v=15"></script>
 </body>
 </html>
