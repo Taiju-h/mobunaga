@@ -42,7 +42,16 @@ if (roomId) {
   const savedProfile = readSharedProfile();
   let profile = savedProfile && { ...savedProfile, author: preferences.profile?.author };
   const seen = new Set(preferences.seen || []);
-  let data = { revision: -1, pieces: [], messages: [] };
+  let data = { revision: -1, pieces: [], messages: [], plans: [], drawings: [] };
+  const layerStorageKey = 'strategy-layer:' + roomId;
+  const layerId = sessionStorage.getItem(layerStorageKey) || crypto.randomUUID();
+  sessionStorage.setItem(layerStorageKey, layerId);
+  const planTabs = $('#planTabs');
+  const planForm = $('#planForm');
+  const planStatus = $('#planStatus');
+  const pendingDrawings = new Map();
+  let drawingTimer;
+  let drawingRequest = Promise.resolve();
   let point = null;
   let selectedAuthor = null;
   let selectionMode = null;
@@ -131,7 +140,13 @@ if (roomId) {
       const body = document.createElement('div');
       body.textContent = message.text;
       article.append(author, body);
-      if (message.mapId && !point) {
+      if (message.planId) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = '作戦案のタブを開く';
+        button.onclick = () => selectPlan(message.planId);
+        article.append(button);
+      } else if (message.mapId && !point) {
         const button = document.createElement('button');
         button.textContent = '地図の地点を表示';
         button.onclick = () => openPoint(message, null);
@@ -146,8 +161,13 @@ if (roomId) {
     point = { mapId: item.mapId, x: Number(item.x).toFixed(2), y: Number(item.y).toFixed(2) };
     selectedAuthor = author;
     if (displayedMapId() !== point.mapId) {
-      if (displayedBoard()) $('#followBtn').click();
-      switchMap(point.mapId);
+      if (!data.plans.some(plan => plan.id === point.mapId)) {
+        const target = point;
+        if (activePlan) selectPlan('');
+        point = target;
+        selectedAuthor = author;
+        switchMap(target.mapId);
+      } else selectPlan(point.mapId);
     }
     for (const message of data.messages) {
       if (positionKey(message) === positionKey(point) && (!author || message.author === author)) seen.add(message.id);
@@ -160,16 +180,20 @@ if (roomId) {
 
   async function request(change) {
     try {
-      const response = await fetch(endpoint, change ? {
+      const response = await fetch(change ? endpoint : endpoint + '&since=' + data.revision, change ? {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change)
       } : { cache: 'no-store' });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       if (!selectionMode) status.textContent = '';
       if (result.revision > data.revision) {
-        data = result;
+        const priorDrawings = JSON.stringify(window.getPlanDrawings(activePlan?.id));
+        data = {...result, plans:result.plans || [], drawings:result.drawings || []};
+        renderPlanTabs();
         renderChat();
         renderMarkers();
+        if (activePlan && priorDrawings !== JSON.stringify(window.getPlanDrawings(activePlan.id)) &&
+            !document.activeElement?.closest('#notes .note')) render();
       }
       return true;
     } catch (error) {
@@ -197,7 +221,7 @@ if (roomId) {
 
   window.pickDiscussionPoint = event => {
     if (!joined || !selectionMode || !profile) return false;
-    if (!builtInMaps.some(map => map.id === displayedMapId())) {
+    if (!builtInMaps.some(map => map.id === displayedBaseMapId())) {
       status.textContent = '共有には地図ライブラリの地図を使用してください。';
       return true;
     }
@@ -338,7 +362,8 @@ if (roomId) {
       document.body.classList.remove('join-pending');
       panel.hidden = false;
       $('#routeDetails').open = false;
-      pollRoom();
+      $('#planBar').hidden = false;
+      renderPlanTabs();
       pollDiscussion();
       $('#chatText').focus({preventScroll:true});
     }
@@ -347,6 +372,96 @@ if (roomId) {
     if (!joined) event.preventDefault();
   });
   $('#joinCancel').onclick = () => joinDialog.close();
+  function renderPlanTabs() {
+    const tabs = [{id:'', name:'基本地図'}, ...data.plans];
+    planTabs.replaceChildren(...tabs.map(plan => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = plan.name;
+      button.setAttribute('aria-pressed', String((activePlan?.id || '') === plan.id));
+      button.onclick = () => selectPlan(plan.id);
+      return button;
+    }));
+    $('#showPlan').hidden = !activePlan;
+  }
+
+  function selectPlan(id) {
+    const plan = id ? data.plans.find(item => item.id === id) : null;
+    if (id && !plan) return false;
+    if (point && point.mapId !== (plan?.id || state.activeMapId)) {
+      point = null;
+      selectedAuthor = null;
+    }
+    openPlan(plan);
+    renderPlanTabs();
+    renderChat();
+    return true;
+  }
+
+  window.getPlanDrawings = id => Object.fromEntries(drawingKeys.map(key => [key,
+    id ? data.drawings.filter(layer => layer.planId === id && layer.author !== layerId)
+      .flatMap(layer => layer[key]) : []
+  ]));
+  window.publishPlanDrawings = (id, drawings) => {
+    if (!joined) return;
+    pendingDrawings.set(id, drawings);
+    clearTimeout(drawingTimer);
+    drawingTimer = setTimeout(() => {
+      const batch = [...pendingDrawings];
+      pendingDrawings.clear();
+      drawingRequest = drawingRequest.then(async () => {
+        for (const [planId, layer] of batch) {
+          if (!await request({action:'drawing', id:layerId, planId, ...layer})) {
+            planStatus.textContent = '書き込みを共有できませんでした。';
+          }
+        }
+      });
+    }, 180);
+  };
+
+  $('#notes').addEventListener('focusout', event => {
+    if (activePlan && event.target.matches('textarea')) render();
+  });
+  $('#newPlan').onclick = () => {
+    planForm.hidden = false;
+    $('#planName').focus();
+  };
+  $('#cancelPlan').onclick = () => { planForm.hidden = true; };
+  planForm.onsubmit = async event => {
+    event.preventDefault();
+    const name = $('#planName').value.trim();
+    if (!name || !joined) return;
+    const id = crypto.randomUUID();
+    const submit = event.submitter;
+    submit.disabled = true;
+    if (await request({action:'plan', id, name, baseMap:$('#planMap').value})) {
+      planForm.reset();
+      planForm.hidden = true;
+      selectPlan(id);
+      planStatus.textContent = '作戦案を共有しました。';
+    } else {
+      planStatus.textContent = status.textContent;
+    }
+    submit.disabled = false;
+  };
+  $('#showPlan').onclick = async event => {
+    if (!activePlan || !profile) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    const plan = activePlan;
+    const success = await request({action:'message', id:crypto.randomUUID(), ...profile,
+      planId:plan.id, text:'「'+plan.name+'」の地図を見てください。'});
+    if (success) {
+      point = null;
+      selectedAuthor = null;
+      renderChat();
+      renderMarkers();
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+    planStatus.textContent = success ? 'チャットに地図タブを案内しました。' : status.textContent;
+    button.disabled = false;
+  };
+
   $('#profileEdit').onclick = () => {
     displayProfile();
     $('#joinTitle').textContent = '名前・アイコン';

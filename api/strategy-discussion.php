@@ -21,7 +21,7 @@ if (!in_array($method, ['GET', 'POST'], true)) {
 
 $directory = sys_get_temp_dir() . '/mobunaga-strategy-discussions';
 $path = $directory . '/' . $room . '.json';
-$empty = ['revision' => 0, 'pieces' => [], 'messages' => []];
+$empty = ['revision' => 0, 'pieces' => [], 'messages' => [], 'plans' => [], 'drawings' => []];
 if ($method === 'GET' && !is_file($path)) {
     reply(200, $empty);
 }
@@ -33,15 +33,68 @@ if ($method === 'POST') {
     if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) {
         reply(415, ['error' => 'JSON required']);
     }
-    $raw = file_get_contents('php://input', false, null, 0, 8193);
-    $input = is_string($raw) && strlen($raw) <= 8192 ? json_decode($raw, true, 8) : null;
+    $raw = file_get_contents('php://input', false, null, 0, 65537);
+    $input = is_string($raw) && strlen($raw) <= 65536 ? json_decode($raw, true, 8) : null;
     $id = $input['id'] ?? '';
     $action = $input['action'] ?? '';
     if (!is_string($id) || !preg_match('/\A[a-f0-9-]{36}\z/', $id) ||
-        !in_array($action, ['message', 'piece', 'remove'], true)) {
+        !in_array($action, ['message', 'piece', 'remove', 'plan', 'drawing'], true)) {
         reply(400, ['error' => '入力を確認してください']);
     }
     $item = ['id' => $id];
+    $planId = $input['planId'] ?? null;
+    if ($planId !== null && (!is_string($planId) || !preg_match('/\A[a-f0-9-]{36}\z/', $planId))) {
+        reply(400, ['error' => '作戦案を確認してください']);
+    }
+    if ($action === 'plan') {
+        $name = $input['name'] ?? '';
+        $baseMap = $input['baseMap'] ?? '';
+        if (!is_string($name) || trim($name) === '' || strlen($name) > 120 ||
+            !in_array($baseMap, ['kyushu', 'iwao-detail'], true)) {
+            reply(400, ['error' => '作戦案名と地図を確認してください']);
+        }
+        $item += ['name' => trim($name), 'baseMap' => $baseMap];
+    }
+    if ($action === 'drawing') {
+        if ($planId === null) reply(400, ['error' => '作戦案を選んでください']);
+        $item = ['planId' => $planId, 'author' => $id];
+        foreach (['arrows', 'strokes', 'notes'] as $key) {
+            $annotations = $input[$key] ?? null;
+            if (!is_array($annotations) || !array_is_list($annotations) || count($annotations) > 100) {
+                reply(400, ['error' => '書き込みが多すぎます']);
+            }
+            $item[$key] = array_map(static function ($mark) use ($key) {
+                if (!is_array($mark)) reply(400, ['error' => '書き込みが無効です']);
+                $convert = static function ($value, int $limit): float {
+                    if ((!is_int($value) && !is_float($value)) || !is_finite((float) $value) ||
+                        $value < 0 || $value > $limit) {
+                        reply(400, ['error' => '書き込みの座標が無効です']);
+                    }
+                    return round((float) $value, 2);
+                };
+                $point = static function ($value) use ($convert): array {
+                    if (!is_array($value)) reply(400, ['error' => '書き込みの座標が無効です']);
+                    return ['x' => $convert($value['x'] ?? null, 1200), 'y' => $convert($value['y'] ?? null, 800)];
+                };
+                if ($key === 'arrows') {
+                    return ['x1' => $convert($mark['x1'] ?? null, 1200), 'y1' => $convert($mark['y1'] ?? null, 800),
+                        'x2' => $convert($mark['x2'] ?? null, 1200), 'y2' => $convert($mark['y2'] ?? null, 800)];
+                }
+                if ($key === 'strokes') {
+                    $points = $mark['points'] ?? null;
+                    if (!is_array($points) || !array_is_list($points) || count($points) > 1501) {
+                        reply(400, ['error' => '手書きの点が多すぎます']);
+                    }
+                    return ['points' => array_map($point, $points)];
+                }
+                $text = $mark['text'] ?? '';
+                if (!is_string($text) || strlen($text) > 2000) reply(400, ['error' => 'メモが長すぎます']);
+                $noteId = $mark['id'] ?? '';
+                if (!is_string($noteId) || strlen($noteId) > 36) reply(400, ['error' => 'メモが無効です']);
+                return $point($mark) + ['id' => $noteId, 'text' => $text];
+            }, $annotations);
+        }
+    }
     $map = $input['mapId'] ?? null;
     if ($action === 'piece' || $map !== null) {
         $x = $input['x'] ?? null;
@@ -67,6 +120,7 @@ if ($method === 'POST') {
             reply(400, ['error' => 'アイコンを選んでください']);
         }
         $item['icon'] = $icon;
+        if ($planId !== null) $item['planId'] = $planId;
     }
     if ($action === 'piece') {
         $label = $input['label'] ?? '';
@@ -94,21 +148,49 @@ if (is_file($path)) {
         reply(503, ['error' => '作戦ルームを読み込めません']);
     }
 }
+$data += $empty;
 if ($method === 'POST') {
-    $key = $action === 'message' ? 'messages' : 'pieces';
-    $index = array_search($id, array_column($data[$key], 'id'), true);
-    if ($action === 'remove' && $index !== false) {
-        array_splice($data[$key], $index, 1);
-    } elseif ($action === 'piece' && $index !== false) {
-        $data[$key][$index] = $item;
-    } elseif ($action !== 'remove' && $index === false) {
-        if (count($data[$key]) >= ($key === 'messages' ? 1000 : 250)) {
-            reply(409, ['error' => 'このルームの登録上限に達しました']);
+    if ($planId !== null && !in_array($planId, array_column($data['plans'], 'id'), true)) {
+        reply(404, ['error' => '作戦案がありません']);
+    }
+    if ($action === 'plan') {
+        if (!in_array($id, array_column($data['plans'], 'id'), true)) {
+            if (count($data['plans']) >= 30) reply(409, ['error' => '作戦案は30件までです']);
+            $data['plans'][] = $item;
         }
-        $data[$key][] = $item;
+    } elseif ($action === 'drawing') {
+        $index = null;
+        foreach ($data['drawings'] as $position => $layer) {
+            if ($layer['planId'] === $planId && $layer['author'] === $id) {
+                $index = $position;
+                break;
+            }
+        }
+        if (!$item['arrows'] && !$item['strokes'] && !$item['notes']) {
+            if ($index !== null) array_splice($data['drawings'], $index, 1);
+        } elseif ($index !== null) {
+            $data['drawings'][$index] = $item;
+        } else {
+            if (count($data['drawings']) >= 120) reply(409, ['error' => '書き込みの登録上限に達しました']);
+            $data['drawings'][] = $item;
+        }
+    } else {
+        $key = $action === 'message' ? 'messages' : 'pieces';
+        $index = array_search($id, array_column($data[$key], 'id'), true);
+        if ($action === 'remove' && $index !== false) {
+            array_splice($data[$key], $index, 1);
+        } elseif ($action === 'piece' && $index !== false) {
+            $data[$key][$index] = $item;
+        } elseif ($action !== 'remove' && $index === false) {
+            if (count($data[$key]) >= ($key === 'messages' ? 1000 : 250)) {
+                reply(409, ['error' => 'このルームの登録上限に達しました']);
+            }
+            $data[$key][] = $item;
+        }
     }
     $data['revision']++;
     $encoded = json_encode($data, JSON_UNESCAPED_UNICODE);
+    if (is_string($encoded) && strlen($encoded) > 3145728) reply(409, ['error' => '作戦ルームの保存容量に達しました']);
     $temporary = $path . '.new';
     if ($encoded === false || file_put_contents($temporary, $encoded) !== strlen($encoded) ||
         !rename($temporary, $path)) {
@@ -117,4 +199,7 @@ if ($method === 'POST') {
 }
 flock($lock, LOCK_UN);
 fclose($lock);
+if ($method === 'GET' && ($_GET['since'] ?? null) === (string) $data['revision']) {
+    reply(200, ['revision' => $data['revision']]);
+}
 reply(200, $data);
