@@ -92,6 +92,10 @@ body.in-room .side{display:contents}
   #discussion #chatLog article button{margin-top:3px}
   #discussion.expanded #chatText{min-height:36px}
 }
+.map-toolbox{position:sticky;top:8px;left:8px;z-index:5;display:flex;align-items:flex-start;gap:4px;width:max-content;height:0;margin-left:8px}
+.map-toolbox button{display:grid;place-items:center;width:42px;height:42px;padding:0;border:1px solid var(--line);border-radius:8px;background:#111b26ed;color:var(--ink);font-size:21px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px #0007;touch-action:manipulation}
+.map-toolbox button.active{border-color:var(--gold);color:var(--gold);background:#343122}
+.map-toolbox button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -122,10 +126,7 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
     <a href="index.html">敵軍DB</a>
     <a href="faction-map.html">陣営分布マップ</a>
     <label>マップ読込<input id="mapFile" type="file" accept="image/*" hidden></label>
-    <button data-tool="pan" class="active" aria-pressed="true">地図を移動</button>
     <button data-tool="arrow" aria-pressed="false">矢印モード</button>
-    <button data-tool="pen" aria-pressed="false">手書きモード</button>
-    <button data-tool="note" aria-pressed="false">メモ</button>
     <button id="overviewBtn">小地図</button>
     <button id="detailBtn">大地図</button>
     <button id="undoBtn">1つ戻す</button>
@@ -162,6 +163,11 @@ if (/^[a-f0-9]{32}$/.test(new URLSearchParams(location.search).get('room') || ''
 <div class="layout">
   <main class="board-wrap" id="viewport">
 
+    <div class="map-toolbox" role="group" aria-label="地図ツール">
+        <button type="button" data-tool="pan" class="active" aria-pressed="true" aria-label="手のひら・地図を移動" title="手のひら・地図を移動"><span aria-hidden="true">✋</span></button>
+        <button type="button" data-tool="pen" aria-pressed="false" aria-label="ペン・手書き" title="ペン・手書き"><span aria-hidden="true">✎</span></button>
+        <button type="button" data-tool="note" aria-pressed="false" aria-label="テキスト・メモ" title="テキスト・メモ"><span aria-hidden="true">T</span></button>
+    </div>
     <div id="board" class="board pan">
       <img id="mapImg" alt="真戦マップ" hidden>
       <div id="overlay" class="layer"><svg id="svg" viewBox="0 0 1200 800" preserveAspectRatio="none"></svg></div>
