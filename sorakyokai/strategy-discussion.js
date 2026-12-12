@@ -103,6 +103,21 @@ if (roomId) {
     return item.mapId + '/' + Number(item.x).toFixed(2) + '/' + Number(item.y).toFixed(2);
   }
 
+  function pieceFacing(piece, pieces) {
+    const enemy = piece.side === 'enemy';
+    const candidates = pieces.filter(other => enemy ? other.side === 'ally' : other.side === 'enemy');
+    let target = null;
+    let distance = Infinity;
+    for (const other of candidates) {
+      const current = Math.hypot(other.x - piece.x, other.y - piece.y);
+      if (current > 0 && current < distance) {
+        target = other;
+        distance = current;
+      }
+    }
+    return target ? Math.atan2(target.y - piece.y, target.x - piece.x) : enemy ? Math.PI : 0;
+  }
+
   function renderMarkers() {
     const markers = $('#roomMarkers');
     markers.replaceChildren();
@@ -119,11 +134,35 @@ if (roomId) {
       markers.append(button);
       return button;
     }
-    for (const piece of data.pieces.filter(item => item.mapId === mapId)) {
-      const label = [piece.side === 'ally' ? '味方' : '敵', piece.label, piece.count, piece.condition].filter(Boolean).join(' ');
-      marker(piece, 'piece ' + piece.side, '凸 ' + (piece.label ? piece.label + ' ' : '') + piece.count + (piece.condition === '未評価' ? '' : ' ' + piece.condition), label, () => {
+    const pieces = data.pieces.filter(item => item.mapId === mapId);
+    const sideNames = {ally:'味方',enemy:'敵',friendly:'友軍'};
+    const countFormat = new Intl.NumberFormat('ja-JP');
+    for (const piece of pieces) {
+      const name = piece.label || sideNames[piece.side];
+      const count = countFormat.format(piece.count) + '兵';
+      const condition = piece.condition === '未評価' ? '' : piece.condition;
+      const label = [sideNames[piece.side], piece.label, count, condition].filter(Boolean).join(' ');
+      const button = marker(piece, 'piece ' + piece.side, '', label, () => {
         if (profile) editPiece(piece);
       });
+      const emblem = document.createElement('span');
+      emblem.className = 'piece-emblem';
+      emblem.setAttribute('aria-hidden', 'true');
+      emblem.style.setProperty('--piece-facing', pieceFacing(piece, pieces) + 'rad');
+      emblem.append(document.createElement('span'));
+      const caption = document.createElement('span');
+      caption.className = 'piece-caption';
+      const nameLine = document.createElement('span');
+      nameLine.textContent = name;
+      const countLine = document.createElement('strong');
+      countLine.textContent = count;
+      caption.append(nameLine, countLine);
+      if (condition) {
+        const line = document.createElement('span');
+        line.textContent = condition;
+        caption.append(line);
+      }
+      button.append(emblem, caption);
     }
     const threads = new Map();
     for (const message of data.messages.filter(item => item.mapId === mapId)) {
