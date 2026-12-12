@@ -8,7 +8,9 @@ if (roomId) {
   const chatLog = $('#chatLog');
   const status = $('#roomStatus');
   const endpoint = '../api/strategy-discussion.php?room=' + roomId;
-  const storageKey = 'strategy-discussion:' + roomId;
+  const roomStoragePrefix = 'strategy-discussion:';
+  const storageKey = roomStoragePrefix + roomId;
+  const sharedProfileKey = 'shinsen-strategy-profile-v1';
   const avatars = new Map();
   const legacyIcons = new Set(['⛩️', '🐦‍⬛', '🐯', '🦊', '🌙', '⚑']);
   const avatarGrid = $('#avatarGrid');
@@ -16,7 +18,29 @@ if (roomId) {
   const avatarSearch = $('#avatarSearch');
   let preferences = {};
   try { preferences = JSON.parse(localStorage.getItem(storageKey)) || {}; } catch {}
-  let profile = preferences.profile;
+  function readSharedProfile() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(sharedProfileKey));
+      if (saved?.name && saved?.icon) return saved;
+      if (preferences.profile?.name && preferences.profile?.icon) return preferences.profile;
+      let lastProfile;
+      for (let index = localStorage.length - 1; index >= 0; index--) {
+        const key = localStorage.key(index);
+        if (!key?.startsWith(roomStoragePrefix)) continue;
+        try {
+          const {profile: previous} = JSON.parse(localStorage.getItem(key)) || {};
+          if (previous?.name && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(previous.icon || '')) return previous;
+          if (!lastProfile && previous?.name) lastProfile = previous;
+        } catch {}
+      }
+      return lastProfile;
+    } catch {
+      return preferences.profile;
+    }
+  }
+
+  const savedProfile = readSharedProfile();
+  let profile = savedProfile && { ...savedProfile, author: preferences.profile?.author };
   const seen = new Set(preferences.seen || []);
   let data = { revision: -1, pieces: [], messages: [] };
   let point = null;
@@ -26,6 +50,12 @@ if (roomId) {
 
   function savePreferences() {
     try { localStorage.setItem(storageKey, JSON.stringify({ profile, seen: [...seen] })); } catch {}
+  }
+
+  function saveSharedProfile() {
+    try {
+      localStorage.setItem(sharedProfileKey, JSON.stringify({name:profile.name, icon:profile.icon}));
+    } catch {}
   }
 
   function displayProfile() {
@@ -227,7 +257,23 @@ if (roomId) {
     const picked = avatars.get($('#chatIcon').value);
     avatarSelection.textContent = (picked ? '選択中 ' + picked.name + ' ／ ' : '') +
       (count ? count + '名から選べます。' : '該当する武将がいません。');
+    if (picked) avatarSelection.prepend(avatarNode($('#chatIcon').value));
     $('#joinSubmit').disabled = !picked;
+  }
+
+  // S5の最上位テンプレで使われる武将を優先する。
+  // https://www.sanguo-zhi.com/entry/s5-template/
+  const featured = new Map([
+    ['黒田官兵衛', 0], ['立花誾千代', 1], ['武田信玄', 2], ['真田昌幸', 3],
+    ['伊達政宗', 4], ['柿崎景家', 5], ['馬場信春', 6], ['柴田勝家', 7],
+    ['山本勘助', 8], ['内藤昌豊', 9], ['北条氏康', 10], ['豊臣秀吉', 11],
+    ['上杉謙信', 12], ['宇佐美定満', 13]
+  ]);
+
+  function avatarOrder(a, b) {
+    const featuredOrder = (featured.get(a.name) ?? featured.size) - (featured.get(b.name) ?? featured.size);
+    return featuredOrder || a.tier - b.tier || b.rarity - a.rarity ||
+      (a.kana || a.name).localeCompare(b.kana || b.name, 'ja');
   }
 
   async function loadAvatars() {
@@ -251,7 +297,10 @@ if (roomId) {
         if (!row || !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(row.id) || typeof row.name !== 'string') continue;
         const known = roster.get(row.id);
         const portrait = /^assets\/portraits\/[a-z0-9_.-]+\.(?:webp|png|jpe?g)$/i.test(row.portrait || '') ? row.portrait : null;
-        roster.set(row.id, {name:row.name, kana:typeof row.kana === 'string' ? row.kana : known?.kana || '',
+        const match = String(row.current_tier || '').match(/^(?:GodTier|Tier\s*(\d+(?:\.\d+)?))$/i);
+        const tier = match ? (match[1] === undefined ? -1 : Number(match[1])) : known?.tier ?? 99;
+        const rarity = Number(row.rarity) || known?.rarity || 0;
+        roster.set(row.id, {name:row.name, tier, rarity, kana:typeof row.kana === 'string' ? row.kana : known?.kana || '',
           src:portrait ? '../' + portrait : known?.src || '../assets/portraits/' + row.id + '.webp'});
       }
     }
@@ -260,9 +309,9 @@ if (roomId) {
       return;
     }
     for (const [id, name, kana] of localLandGenerals) {
-      if (!roster.has(id)) roster.set(id, {name, kana, src:'../assets/portraits/' + id + '.webp'});
+      if (!roster.has(id)) roster.set(id, {name, kana, tier:99, rarity:0, src:'../assets/portraits/' + id + '.webp'});
     }
-    for (const [id, row] of [...roster].sort(([, a], [, b]) => (a.kana || a.name).localeCompare(b.kana || b.name, 'ja'))) {
+    for (const [id, row] of [...roster].sort(([, a], [, b]) => avatarOrder(a, b))) {
       avatars.set(id, row);
     }
     displayProfile();
@@ -278,6 +327,7 @@ if (roomId) {
     const icon = $('#chatIcon').value;
     if (!name || !avatars.has(icon)) return;
     profile = { name, icon, author: profile?.author || crypto.randomUUID() };
+    saveSharedProfile();
     savePreferences();
     const entering = !joined;
     joined = true;
